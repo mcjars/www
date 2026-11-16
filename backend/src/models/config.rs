@@ -34,6 +34,30 @@ impl Display for Format {
     }
 }
 
+pub const V3_CONFIG_FAMILIES: [&str; 21] = [
+    "arclight",
+    "bungeecord",
+    "canvas",
+    "divinemc",
+    "forge",
+    "leaf",
+    "leaves",
+    "magma",
+    "mohist",
+    "nanolimbo",
+    "neoforge",
+    "paper",
+    "pluto",
+    "pufferfish",
+    "purpur",
+    "spigot",
+    "sponge",
+    "vanilla",
+    "velocity",
+    "waterfall",
+    "youer",
+];
+
 #[derive(ToSchema, Serialize, Deserialize, Clone)]
 pub struct ConfigStats {
     pub uuid: uuid::Uuid,
@@ -85,8 +109,10 @@ impl ConfigStats {
                     FROM configs c
                     LEFT JOIN build_data bd ON bd.config_id = c.id
                     LEFT JOIN value_counts cv ON cv.config_id = c.id
+                    WHERE c.family = ANY($1)
                     "#,
                 )
+                .bind(&V3_CONFIG_FAMILIES[..])
                 .fetch_all(database.read())
                 .await?;
 

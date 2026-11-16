@@ -1,9 +1,21 @@
 use super::{BaseModel, r#type::ServerType, version::VersionType};
 use crate::prelude::IteratorExtension;
 use serde::{Deserialize, Serialize};
-use sqlx::{Row, postgres::PgRow, types::chrono::NaiveDateTime};
+use sqlx::{Row, postgres::PgRow, prelude::Type, types::chrono::NaiveDateTime};
 use std::collections::BTreeMap;
 use utoipa::ToSchema;
+
+#[derive(ToSchema, Serialize, Deserialize, Type, PartialEq, Eq, Clone, Copy)]
+#[serde(rename_all = "UPPERCASE")]
+#[schema(rename_all = "UPPERCASE")]
+#[sqlx(type_name = "build_channel", rename_all = "UPPERCASE")]
+pub enum BuildChannel {
+    Recommended,
+    Stable,
+    Beta,
+    Alpha,
+    Experimental,
+}
 
 #[derive(ToSchema, Serialize, Deserialize, Clone)]
 #[serde(tag = "type")]
@@ -206,6 +218,84 @@ impl Build {
             .sum()
     }
 
+    /// Builds the query that resolves a build together with the latest build of its version, `source` is
+    /// everything after `FROM` and has to yield `builds` rows.
+    ///
+    /// e.g. ``lookup_sql("builds WHERE builds.id = $1::int")``
+    pub fn lookup_sql(source: &str) -> String {
+        format!(
+            r#"
+            WITH spec_build AS (
+                SELECT {}
+                FROM {}
+                ORDER BY builds.sort DESC, builds.id DESC
+                LIMIT 1
+            ),
+
+            filtered_builds AS (
+                SELECT {}, b.sort
+                FROM builds b
+                INNER JOIN spec_build sb ON
+                    sb.id = b.id
+                    OR (b.version_id = COALESCE(sb.version_id, sb.project_version_id) AND sb.type = b.type)
+                    OR (b.version_id IS NULL AND b.project_version_id = COALESCE(sb.version_id, sb.project_version_id) AND sb.type = b.type)
+                WHERE b.type <> 'ARCLIGHT'
+                    OR split_part(sb.project_version_id, '-', -1) = split_part(b.project_version_id, '-', -1)
+                    OR split_part(sb.project_version_id, '-', -1) NOT IN ('forge', 'neoforge', 'fabric')
+            ),
+
+            build_count AS (
+                SELECT
+                    (
+                        SELECT count(*) FROM builds
+                        WHERE version_id = (SELECT COALESCE(version_id, project_version_id) FROM spec_build)
+                            AND type = (SELECT type FROM spec_build)
+                    ) + (
+                        SELECT count(*) FROM builds
+                        WHERE version_id IS NULL
+                            AND project_version_id = (SELECT COALESCE(version_id, project_version_id) FROM spec_build)
+                            AND type = (SELECT type FROM spec_build)
+                    ) AS count
+            )
+
+            SELECT
+                *,
+                0 AS build_count,
+                now()::timestamp as version2_created,
+                'RELEASE'::version_type AS version_type,
+                false AS version_supported,
+                0 AS version_java,
+                now()::timestamp AS version_created
+            FROM spec_build
+
+            UNION ALL
+
+            SELECT
+                x.*,
+                mv.type AS version_type,
+                mv.supported AS version_supported,
+                mv.java AS version_java,
+                mv.created AS version_created
+            FROM (
+                SELECT *
+                FROM (
+                    SELECT
+                        {},
+                        (SELECT count FROM build_count) AS build_count,
+                        min(b.created) OVER () AS version2_created
+                    FROM filtered_builds b
+                    ORDER BY b.sort DESC, b.id DESC
+                ) LIMIT 1
+            ) x
+            LEFT JOIN minecraft_versions mv ON mv.id = x.version_id
+            "#,
+            Self::columns_sql(None, None),
+            source,
+            Self::columns_sql(None, Some("b")),
+            Self::columns_sql(None, Some("b"))
+        )
+    }
+
     pub async fn by_identifier(
         database: &crate::database::Database,
         cache: &crate::cache::Cache,
@@ -240,82 +330,14 @@ impl Build {
         let identifier = &identifier.to_ascii_lowercase();
 
         cache.cached(&format!("build::identifier::{identifier}"), 3600, || async {
-            let query = sqlx::query(sqlx::AssertSqlSafe(format!(
-                r#"
-                WITH spec_build AS (
-                    SELECT {}
-                    FROM {}
-                    ORDER BY builds.sort DESC, builds.id DESC
-                    LIMIT 1
-                ),
-
-                filtered_builds AS (
-                    SELECT {}, b.sort
-                    FROM builds b
-                    INNER JOIN spec_build sb ON
-                        sb.id = b.id
-                        OR (b.version_id = COALESCE(sb.version_id, sb.project_version_id) AND sb.type = b.type)
-                        OR (b.version_id IS NULL AND b.project_version_id = COALESCE(sb.version_id, sb.project_version_id) AND sb.type = b.type)
-                    WHERE b.type <> 'ARCLIGHT'
-                        OR split_part(sb.project_version_id, '-', -1) = split_part(b.project_version_id, '-', -1)
-                        OR split_part(sb.project_version_id, '-', -1) NOT IN ('forge', 'neoforge', 'fabric')
-                ),
-
-                build_count AS (
-                    SELECT
-                        (
-                            SELECT count(*) FROM builds
-                            WHERE version_id = (SELECT COALESCE(version_id, project_version_id) FROM spec_build)
-                                AND type = (SELECT type FROM spec_build)
-                        ) + (
-                            SELECT count(*) FROM builds
-                            WHERE version_id IS NULL
-                                AND project_version_id = (SELECT COALESCE(version_id, project_version_id) FROM spec_build)
-                                AND type = (SELECT type FROM spec_build)
-                        ) AS count
-                )
-
-                SELECT
-                    *,
-                    0 AS build_count,
-                    now()::timestamp as version2_created,
-                    'RELEASE' AS version_type,
-                    false AS version_supported,
-                    0 AS version_java,
-                    now()::timestamp AS version_created
-                FROM spec_build
-
-                UNION ALL
-
-                SELECT
-                    x.*,
-                    mv.type AS version_type,
-                    mv.supported AS version_supported,
-                    mv.java AS version_java,
-                    mv.created AS version_created
-                FROM (
-                    SELECT *
-                    FROM (
-                        SELECT
-                            {},
-                            (SELECT count FROM build_count) AS build_count,
-                            min(b.created) OVER () AS version2_created
-                        FROM filtered_builds b
-                        ORDER BY b.sort DESC, b.id DESC
-                    ) LIMIT 1
-                ) x
-                LEFT JOIN minecraft_versions mv ON mv.id = x.version_id
-                "#,
-                Self::columns_sql(None, None),
-                if let Some(hash) = hash {
+            let query = sqlx::query(sqlx::AssertSqlSafe(Self::lookup_sql(
+                &if let Some(hash) = hash {
                     compact_str::format_compact!("build_hashes INNER JOIN builds ON builds.id = build_hashes.build_id WHERE {hash} = decode($1, 'hex')")
                 } else if identifier.parse::<uuid::Uuid>().is_ok() {
                     compact_str::format_compact!("builds WHERE uuid = $1::uuid")
                 } else {
                     "builds WHERE builds.id = $1::int".into()
                 },
-                Self::columns_sql(None, Some("b")),
-                Self::columns_sql(None, Some("b"))
             )))
             .bind(identifier)
             .fetch_all(database.read())
@@ -400,11 +422,12 @@ impl Build {
                     FROM config_values
                     INNER JOIN build_configs ON build_configs.config_value_id = config_values.id
                     INNER JOIN configs ON configs.id = config_values.config_id
-                    WHERE build_configs.build_id = $1
+                    WHERE build_configs.build_id = $1 AND configs.family = ANY($2)
                     ORDER BY configs.id ASC
                     "#,
                 )
                 .bind(self.id)
+                .bind(&super::config::V3_CONFIG_FAMILIES[..])
                 .fetch_all(database.read())
                 .await?;
 

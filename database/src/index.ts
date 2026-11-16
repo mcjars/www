@@ -8,6 +8,8 @@ export default function getVersion() {
 
 if (process.argv[2] === 'migrate-clickhouse') {
 	require('@/migrate-clickhouse')
+} else if (process.argv[2] === 'backfill-v4') {
+	require('@/backfill-v4')
 } else {
 	logger()
 		.text('MCJars API Database', (c) => c.yellowBright)

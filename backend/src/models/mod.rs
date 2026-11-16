@@ -5,6 +5,7 @@ use sqlx::postgres::PgRow;
 use std::collections::BTreeMap;
 use utoipa::ToSchema;
 
+pub mod artifact;
 pub mod build;
 pub mod config;
 pub mod file;

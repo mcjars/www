@@ -3,7 +3,12 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 
 mod post {
     use crate::{
-        models::{BaseModel, build::Build, config::Config, r#type::ServerType},
+        models::{
+            BaseModel,
+            build::Build,
+            config::{Config, V3_CONFIG_FAMILIES},
+            r#type::ServerType,
+        },
         response::{ApiResponse, ApiResponseResult},
         routes::{ApiErrorV3, GetState},
     };
@@ -84,6 +89,7 @@ mod post {
                                 configs.type = $1
                                 AND configs.format = $2
                                 AND configs.location = $3
+                                AND configs.family = ANY($6)
                                 AND config_values.parsed->$4 = $5
                             GROUP BY config_values.id, builds.id
                             LIMIT 3
@@ -95,6 +101,7 @@ mod post {
                         .bind(config.aliases[0])
                         .bind(key)
                         .bind(serde_json::to_value(value)?)
+                        .bind(&V3_CONFIG_FAMILIES[..])
                         .fetch_all(state.database.read())
                         .await
                     } else {
@@ -114,6 +121,7 @@ mod post {
                                 configs.type = $1
                                 AND configs.format = $2
                                 AND configs.location = $3
+                                AND configs.family = ANY($5)
                             ORDER BY similarity DESC
                             LIMIT 3
                             "#,
@@ -123,6 +131,7 @@ mod post {
                         .bind(config.format)
                         .bind(config.aliases[0])
                         .bind(&formatted)
+                        .bind(&V3_CONFIG_FAMILIES[..])
                         .fetch_all(state.database.read())
                         .await
                     }?;

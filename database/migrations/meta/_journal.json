@@ -337,6 +337,27 @@
       "when": 1793626699550,
       "tag": "0047_normalize_type_identifiers",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1794817463176,
+      "tag": "0048_v4_config_family",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1794817478745,
+      "tag": "0049_v4_build_columns",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1794817491944,
+      "tag": "0050_v4_build_artifacts",
+      "breakpoints": true
     }
   ]
 }

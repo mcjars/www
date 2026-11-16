@@ -1,7 +1,7 @@
 use super::{
     BaseModel,
     build::Build,
-    r#type::{SERVER_TYPES_WITH_PROJECT_AS_IDENTIFIER, ServerType},
+    r#type::{ServerType, VersionAxis},
 };
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
@@ -159,7 +159,7 @@ impl Version {
                 86400,
                 || async {
                     if id == "latest" || id == "latest-snapshot" {
-                        if SERVER_TYPES_WITH_PROJECT_AS_IDENTIFIER.contains(&r#type) {
+                        if r#type.version_axis() == VersionAxis::Project {
                             let version_id = sqlx::query_scalar(
                                 r#"
                                 SELECT project_versions.id
@@ -255,7 +255,7 @@ impl Version {
             .cached(&format!("versions::{type}"), 1800, || async {
                 let mut versions = IndexMap::new();
 
-                if SERVER_TYPES_WITH_PROJECT_AS_IDENTIFIER.contains(&r#type) {
+                if r#type.version_axis() == VersionAxis::Project {
                     let data = sqlx::query(sqlx::AssertSqlSafe(format!(
                         r#"
                         SELECT
@@ -373,10 +373,9 @@ impl Version {
         cache: &crate::cache::Cache,
         build: &Build,
     ) -> Result<Option<MinifiedVersion>, anyhow::Error> {
-        let id = if SERVER_TYPES_WITH_PROJECT_AS_IDENTIFIER.contains(&build.r#type) {
-            build.project_version_id.as_ref()
-        } else {
-            build.version_id.as_ref()
+        let id = match build.r#type.version_axis() {
+            VersionAxis::Project => build.project_version_id.as_ref(),
+            VersionAxis::Minecraft => build.version_id.as_ref(),
         };
 
         let Some(id) = id else {

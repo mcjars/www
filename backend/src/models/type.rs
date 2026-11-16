@@ -4,12 +4,6 @@ use sqlx::{Row, prelude::Type};
 use std::{fmt::Display, str::FromStr, sync::OnceLock};
 use utoipa::ToSchema;
 
-pub const SERVER_TYPES_WITH_PROJECT_AS_IDENTIFIER: [ServerType; 3] = [
-    ServerType::Velocity,
-    ServerType::Nanolimbo,
-    ServerType::VelocityCtd,
-];
-
 pub const V1_TYPES: [ServerType; 18] = [
     ServerType::Vanilla,
     ServerType::Paper,
@@ -171,7 +165,33 @@ impl Display for ServerType {
     }
 }
 
+#[derive(PartialEq, Eq, Clone, Copy)]
+pub enum VersionAxis {
+    Minecraft,
+    Project,
+}
+
+impl VersionAxis {
+    #[inline]
+    pub const fn column(self) -> &'static str {
+        match self {
+            VersionAxis::Minecraft => "version_id",
+            VersionAxis::Project => "project_version_id",
+        }
+    }
+}
+
 impl ServerType {
+    #[inline]
+    pub const fn version_axis(self) -> VersionAxis {
+        match self {
+            ServerType::Velocity | ServerType::Nanolimbo | ServerType::VelocityCtd => {
+                VersionAxis::Project
+            }
+            _ => VersionAxis::Minecraft,
+        }
+    }
+
     #[inline]
     pub fn variants(env: &crate::env::Env) -> Vec<ServerType> {
         TYPE_INFOS

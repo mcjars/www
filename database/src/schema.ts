@@ -1,5 +1,5 @@
 import { isNotNull, relations, sql } from "drizzle-orm"
-import { foreignKey, index, integer, uuid, primaryKey, pgTable, varchar, uniqueIndex, pgEnum, serial, jsonb, char, boolean, smallint, timestamp, inet, text, customType, bigint, date } from "drizzle-orm/pg-core"
+import { check, foreignKey, index, unique, integer, uuid, primaryKey, pgTable, varchar, uniqueIndex, pgEnum, serial, jsonb, char, boolean, smallint, timestamp, inet, text, customType, bigint, date } from "drizzle-orm/pg-core"
 
 export const bytea = customType<{ data: string; notNull: false; default: false }>({
   dataType() {
@@ -51,6 +51,20 @@ export const types = [
 	'PLUTO'
 ] as const
 
+export const channels = [
+	'RECOMMENDED',
+	'STABLE',
+	'BETA',
+	'ALPHA',
+	'EXPERIMENTAL'
+] as const
+
+export const artifactKinds = [
+	'JAR',
+	'BINARY',
+	'ARCHIVE'
+] as const
+
 export const formats = [
 	'YAML',
 	'CONF',
@@ -62,10 +76,14 @@ export const formats = [
 export const typesEnum = pgEnum('server_type', types),
 	versionTypeEnum = pgEnum('version_type', ['RELEASE', 'SNAPSHOT']),
 	formatsEnum = pgEnum('format', formats),
+	channelsEnum = pgEnum('build_channel', channels),
+	artifactKindsEnum = pgEnum('artifact_kind', artifactKinds),
 	methodEnum = pgEnum('method', ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'])
 
 export type ServerType = typeof types[number]
 export type Format = typeof formats[number]
+export type Channel = typeof channels[number]
+export type ArtifactKind = typeof artifactKinds[number]
 export type Method = typeof methodEnum['enumValues'][number]
 
 export type InstallStep = {
@@ -74,6 +92,8 @@ export type InstallStep = {
 	file: string
 	url: string
 	size: number
+	sha256?: string
+	mode?: number
 } | {
 	type: 'unzip'
 
@@ -83,6 +103,21 @@ export type InstallStep = {
 	type: 'remove'
 
 	location: string
+}
+
+export type ArtifactRuntime = {
+	kind: 'java' | 'native'
+
+	java?: number
+	min_glibc?: string
+	required_libs?: string[]
+	needs_network?: boolean
+}
+
+export type ArtifactLaunch = {
+	args: string[]
+	env?: Record<string, string>
+	verified: boolean
 }
 
 export const organizations = pgTable('organizations', {
@@ -252,8 +287,12 @@ export const builds = pgTable('builds', {
 	rehash: boolean('rehash').default(false).notNull(),
 	reconfig: boolean('reconfig').default(false).notNull(),
 	experimental: boolean('experimental').default(false).notNull(),
+	channel: channelsEnum('channel'),
+	retracted: boolean('retracted').default(false).notNull(),
 
 	name: varchar('name', { length: 255 }).default('').notNull(),
+	variant: varchar('variant', { length: 31 }),
+	commit: varchar('commit', { length: 255 }),
 	buildNumber: integer('build_number').notNull(),
 	java: smallint('java'),
 	jarUrl: varchar('jar_url', { length: 255 }),
@@ -285,6 +324,8 @@ export const builds = pgTable('builds', {
 	index('builds_version_idx').on(builds.versionId),
 	index('builds_changes_idx').on(builds.changes).where(sql`jsonb_array_length(changes) > 0 AND jsonb_array_length(changes) < 10`),
 
+	check('builds_channel_experimental_check', sql`${builds.experimental} = (${builds.channel} NOT IN ('STABLE', 'RECOMMENDED'))`),
+
 	foreignKey({
 		columns: [builds.type, builds.projectVersionId],
 		foreignColumns: [projectVersions.type, projectVersions.id],
@@ -305,11 +346,44 @@ export const buildsRelations = relations(builds, ({ one, many }) => ({
 		relationName: 'projectVersions'
 	}),
 
+	hashes: many(buildHashes),
+	artifacts: many(buildArtifacts)
+}))
+
+export const buildArtifacts = pgTable('build_artifacts', {
+	id: serial('id').primaryKey().notNull(),
+	buildId: integer('build_id').notNull().references(() => builds.id, { onDelete: 'cascade' }),
+
+	os: varchar('os', { length: 15 }).default('ANY').notNull(),
+	arch: varchar('arch', { length: 15 }).default('ANY').notNull(),
+	libc: varchar('libc', { length: 15 }),
+	cpuLevel: smallint('cpu_level'),
+
+	kind: artifactKindsEnum('kind').notNull(),
+	url: varchar('url', { length: 255 }).notNull(),
+	size: bigint('size', { mode: 'number' }).notNull(),
+	redistributable: boolean('redistributable').default(true).notNull(),
+
+	installation: jsonb('installation').$type<InstallStep[][]>(),
+	launch: jsonb('launch').$type<ArtifactLaunch>(),
+	runtime: jsonb('runtime').$type<ArtifactRuntime>()
+}, (buildArtifacts) => [
+	unique('buildArtifacts_build_platform_idx').on(buildArtifacts.buildId, buildArtifacts.os, buildArtifacts.arch, buildArtifacts.libc, buildArtifacts.cpuLevel).nullsNotDistinct()
+])
+
+export const buildArtifactsRelations = relations(buildArtifacts, ({ one, many }) => ({
+	build: one(builds, {
+		fields: [buildArtifacts.buildId],
+		references: [builds.id]
+	}),
+
 	hashes: many(buildHashes)
 }))
 
 export const buildHashes = pgTable('build_hashes', {
 	buildId: integer('build_id').notNull().references(() => builds.id, { onDelete: 'cascade' }),
+	artifactId: integer('artifact_id').references(() => buildArtifacts.id, { onDelete: 'restrict' }),
+	path: varchar('path', { length: 255 }),
 
 	primary: boolean('primary').notNull(),
 
@@ -334,6 +408,11 @@ export const buildHashesRelations = relations(buildHashes, ({ one }) => ({
 	build: one(builds, {
 		fields: [buildHashes.buildId],
 		references: [builds.id]
+	}),
+
+	artifact: one(buildArtifacts, {
+		fields: [buildHashes.artifactId],
+		references: [buildArtifacts.id]
 	})
 }))
 
@@ -341,11 +420,13 @@ export const configs = pgTable('configs', {
 	id: serial('id').primaryKey().notNull(),
 	uuid: uuid('uuid').notNull().default(sql`gen_random_uuid()`),
 
-	location: varchar('location', { length: 51 }).notNull().unique(),
+	family: varchar('family', { length: 31 }).notNull(),
+	location: varchar('location', { length: 51 }).notNull(),
 	type: typesEnum('type').notNull(),
 	format: formatsEnum('format').notNull()
 }, (configs) => [
 	uniqueIndex('configs_uuid_idx').on(configs.uuid),
+	uniqueIndex('configs_family_location_idx').on(configs.family, configs.location),
 
 	index('configs_type_idx').on(configs.type),
 	index('configs_format_idx').on(configs.format)

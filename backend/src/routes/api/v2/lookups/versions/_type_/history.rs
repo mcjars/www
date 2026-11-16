@@ -3,7 +3,7 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 
 mod get {
     use crate::{
-        models::r#type::{SERVER_TYPES_WITH_PROJECT_AS_IDENTIFIER, ServerType},
+        models::r#type::ServerType,
         response::{ApiResponse, ApiResponseResult},
         routes::{ApiError, GetState},
     };
@@ -84,16 +84,12 @@ mod get {
                 &format!("lookups::versions::{type}::history::{start}::{end}"),
                 10800,
                 || async {
-                    let column = if SERVER_TYPES_WITH_PROJECT_AS_IDENTIFIER.contains(&r#type) {
-                        "project_version"
-                    } else {
-                        "version"
-                    };
+                    let column = r#type.version_axis().column();
 
                     let data = sqlx::query(sqlx::AssertSqlSafe(format!(
                         r#"
                         SELECT
-                            build_{column}_id AS version,
+                            build_{column} AS version,
                             day::smallint AS day,
                             SUM(total_requests)::bigint AS total,
                             SUM(unique_ips)::bigint AS unique_ips
@@ -101,10 +97,10 @@ mod get {
                         WHERE
                             request_type = 'lookup'
                             AND build_type = $1
-                            AND build_{column}_id != ''
+                            AND build_{column} != ''
                             AND date_only >= $2::date
                             AND date_only <= $3::date
-                        GROUP BY day, build_{column}_id
+                        GROUP BY day, build_{column}
                         ORDER BY day, SUM(total_requests) DESC
                         "#
                     )))

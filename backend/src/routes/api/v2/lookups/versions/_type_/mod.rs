@@ -5,7 +5,7 @@ mod history;
 
 mod get {
     use crate::{
-        models::r#type::{SERVER_TYPES_WITH_PROJECT_AS_IDENTIFIER, ServerType},
+        models::r#type::ServerType,
         response::{ApiResponse, ApiResponseResult},
         routes::GetState,
     };
@@ -43,24 +43,20 @@ mod get {
         let versions = state
             .cache
             .cached(&format!("lookups::versions::{type}"), 10800, || async {
-                let column = if SERVER_TYPES_WITH_PROJECT_AS_IDENTIFIER.contains(&r#type) {
-                    "project_version"
-                } else {
-                    "version"
-                };
+                let column = r#type.version_axis().column();
 
                 let data = sqlx::query(sqlx::AssertSqlSafe(format!(
                     r#"
                     SELECT
-                        build_{column}_id AS version,
+                        build_{column} AS version,
                         SUM(total_requests)::bigint AS total,
                         SUM(unique_ips)::bigint AS unique_ips
                     FROM ch_request_stats
                     WHERE
                         request_type = 'lookup'
                         AND build_type = $1
-                        AND build_{column}_id != ''
-                    GROUP BY build_{column}_id
+                        AND build_{column} != ''
+                    GROUP BY build_{column}
                     ORDER BY total DESC
                     "#
                 )))
