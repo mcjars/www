@@ -287,7 +287,7 @@ export const builds = pgTable('builds', {
 	rehash: boolean('rehash').default(false).notNull(),
 	reconfig: boolean('reconfig').default(false).notNull(),
 	experimental: boolean('experimental').default(false).notNull(),
-	channel: channelsEnum('channel'),
+	channel: channelsEnum('channel').notNull(),
 	retracted: boolean('retracted').default(false).notNull(),
 
 	name: varchar('name', { length: 255 }).default('').notNull(),
@@ -325,6 +325,7 @@ export const builds = pgTable('builds', {
 	index('builds_changes_idx').on(builds.changes).where(sql`jsonb_array_length(changes) > 0 AND jsonb_array_length(changes) < 10`),
 
 	check('builds_channel_experimental_check', sql`${builds.experimental} = (${builds.channel} NOT IN ('STABLE', 'RECOMMENDED'))`),
+	check('builds_arclight_variant_check', sql`${builds.type} <> 'ARCLIGHT' OR ${builds.variant} IS NOT NULL`),
 
 	foreignKey({
 		columns: [builds.type, builds.projectVersionId],
@@ -395,6 +396,7 @@ export const buildHashes = pgTable('build_hashes', {
 	md5: bytea('md5').notNull()
 }, (hashes) => [
 	index('buildHashes_build_idx').on(hashes.buildId),
+	index('buildHashes_artifact_idx').on(hashes.artifactId).where(isNotNull(hashes.artifactId)),
 	index('buildHashes_primary_idx').on(hashes.primary),
 	index('buildHashes_sha1_idx').on(hashes.sha1).with({ fillfactor: 90 }),
 	index('buildHashes_sha224_idx').on(hashes.sha224).with({ fillfactor: 90 }),

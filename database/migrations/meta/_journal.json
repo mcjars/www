@@ -358,6 +358,13 @@
       "when": 1794817491944,
       "tag": "0050_v4_build_artifacts",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1794822170221,
+      "tag": "0051_v4_tighten",
+      "breakpoints": true
     }
   ]
 }
