@@ -279,13 +279,15 @@ export default function PageTypeConfig() {
   const normalizedType = normalizeTypeId(type);
 
   const [searchParams, setSearchParams] = useSearchParams();
-  const setParam = useCallback(
-    (name: string, value: string | null | undefined) => {
+  const setParams = useCallback(
+    (entries: Record<string, string | null | undefined>) => {
       setSearchParams(
         (prev) => {
           const params = new URLSearchParams(prev);
-          if (value === null || value === undefined || value === '') params.delete(name);
-          else params.set(name, value);
+          for (const [name, value] of Object.entries(entries)) {
+            if (value === null || value === undefined || value === '') params.delete(name);
+            else params.set(name, value);
+          }
           return params;
         },
         { replace: true, preventScrollReset: true },
@@ -293,10 +295,13 @@ export default function PageTypeConfig() {
     },
     [setSearchParams],
   );
+  const setParam = useCallback(
+    (name: string, value: string | null | undefined) => setParams({ [name]: value }),
+    [setParams],
+  );
 
   const browse = searchParams.get('browse') ?? undefined;
   const versionParam = searchParams.get('version') ?? undefined;
-  const setVersionParam = (value?: string | null) => setParam('version', value);
   const buildParam = searchParams.get('build') ?? undefined;
   const setBuildParam = (value?: string | null) => setParam('build', value);
   const [selected, setSelected] = useState<BuildConfigItem | null>(null);
@@ -575,10 +580,7 @@ export default function PageTypeConfig() {
           <VersionCombobox
             type={normalizedType}
             value={selectedVersion ?? ''}
-            onChange={(value) => {
-              setVersionParam(value);
-              setBuildParam(undefined);
-            }}
+            onChange={(value) => setParams({ version: value, build: null })}
             placeholder={'Select version'}
             triggerClassName={'w-full'}
           />

@@ -47,17 +47,23 @@ export default function PageTypeVersions() {
   const [searchParams, setSearchParams] = useSearchParams();
   const setSearchParamsRef = useRef(setSearchParams);
   setSearchParamsRef.current = setSearchParams;
-  const setParam = useCallback((name: string, value: string | number | null | undefined) => {
+  const setParams = useCallback((entries: Record<string, string | number | null | undefined>) => {
     setSearchParamsRef.current(
       (prev) => {
         const params = new URLSearchParams(prev);
-        if (value === null || value === undefined || value === '') params.delete(name);
-        else params.set(name, String(value));
+        for (const [name, value] of Object.entries(entries)) {
+          if (value === null || value === undefined || value === '') params.delete(name);
+          else params.set(name, String(value));
+        }
         return params;
       },
       { replace: true, preventScrollReset: true },
     );
   }, []);
+  const setParam = useCallback(
+    (name: string, value: string | number | null | undefined) => setParams({ [name]: value }),
+    [setParams],
+  );
   const getNumberParam = (name: string) => {
     const raw = searchParams.get(name);
     return raw === null || raw === '' || Number.isNaN(Number(raw)) ? undefined : Number(raw);
@@ -460,10 +466,7 @@ export default function PageTypeVersions() {
           className={'ml-2'}
           placeholder={'Search Version'}
           value={search ?? ''}
-          onChange={(e) => {
-            setVersionPage(1);
-            setSearch(e.target.value);
-          }}
+          onChange={(e) => setParams({ page: 1, search: e.target.value })}
         />
       </div>
 
