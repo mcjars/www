@@ -8,6 +8,7 @@ use std::{
         Arc,
         atomic::{AtomicU64, Ordering},
     },
+    time::Duration,
 };
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -15,6 +16,46 @@ use tokio::{
 };
 
 const BUFFER_SIZE: usize = 64 * 1024;
+const SOURCE_RETRIES: u32 = 5;
+const SOURCE_RETRY_DELAY: Duration = Duration::from_millis(200);
+
+async fn source_backoff(err: std::io::Error, attempt: &mut u32) -> std::io::Result<()> {
+    if *attempt >= SOURCE_RETRIES
+        || !matches!(
+            err.kind(),
+            std::io::ErrorKind::WouldBlock | std::io::ErrorKind::Interrupted
+        )
+    {
+        return Err(err);
+    }
+
+    *attempt += 1;
+    tokio::time::sleep(SOURCE_RETRY_DELAY * *attempt).await;
+
+    Ok(())
+}
+
+async fn open_source(path: &Path) -> std::io::Result<tokio::fs::File> {
+    let mut attempt = 0;
+
+    loop {
+        match tokio::fs::File::open(path).await {
+            Err(err) => source_backoff(err, &mut attempt).await?,
+            result => return result,
+        }
+    }
+}
+
+async fn read_source(reader: &mut tokio::fs::File, buffer: &mut [u8]) -> std::io::Result<usize> {
+    let mut attempt = 0;
+
+    loop {
+        match reader.read(buffer).await {
+            Err(err) => source_backoff(err, &mut attempt).await?,
+            result => return result,
+        }
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum FillStatus {
@@ -240,12 +281,12 @@ impl FileCache {
             let mut written = 0;
 
             let run = async {
-                let mut reader = tokio::fs::File::open(&source).await?;
+                let mut reader = open_source(&source).await?;
                 let mut cache = tokio::fs::File::create(&destination).await?;
                 let mut buffer = vec![0; BUFFER_SIZE];
 
                 loop {
-                    match reader.read(&mut buffer).await? {
+                    match read_source(&mut reader, &mut buffer).await? {
                         0 => break,
                         n => {
                             cache.write_all(&buffer[..n]).await?;
