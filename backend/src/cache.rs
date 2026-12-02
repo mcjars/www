@@ -69,21 +69,33 @@ impl Cache {
     pub async fn new(env: Arc<crate::env::Env>) -> Self {
         let start = std::time::Instant::now();
 
+        let (label, url) = match env.redis_mode {
+            RedisMode::Redis => ("redis", env.redis_url.as_ref().unwrap().clone()),
+            RedisMode::Sentinel => (
+                "redis sentinel",
+                format!(
+                    "redis-sentinel://{}/mymaster/0",
+                    env.redis_sentinels.as_ref().unwrap().clone().join(",")
+                ),
+            ),
+        };
+
+        let (client, version) = crate::retry::startup_connect(label, || async {
+            let client = Client::connect(url.as_str()).await?;
+            let info: String = client.info([InfoSection::Server]).await?;
+
+            Ok::<_, rustis::Error>((client, info))
+        })
+        .await;
+
+        let version = version
+            .lines()
+            .find_map(|line| line.strip_prefix("redis_version:"))
+            .unwrap_or("unknown")
+            .to_string();
+
         let instance = Self {
-            client: match env.redis_mode {
-                RedisMode::Redis => Client::connect(env.redis_url.as_ref().unwrap().clone())
-                    .await
-                    .unwrap(),
-                RedisMode::Sentinel => Client::connect(
-                    format!(
-                        "redis-sentinel://{}/mymaster/0",
-                        env.redis_sentinels.as_ref().unwrap().clone().join(",")
-                    )
-                    .as_str(),
-                )
-                .await
-                .unwrap(),
-            },
+            client,
             started: start,
             degraded_since: AtomicU64::new(0),
             degraded_fallbacks: AtomicU64::new(0),
@@ -91,15 +103,6 @@ impl Cache {
             cache_hits: AtomicUsize::new(0),
             cache_misses: AtomicUsize::new(0),
         };
-
-        let version: String = instance.client.info([InfoSection::Server]).await.unwrap();
-        let version = version
-            .lines()
-            .find(|line| line.starts_with("redis_version:"))
-            .unwrap()
-            .split(':')
-            .collect::<Vec<&str>>()[1]
-            .to_string();
 
         tracing::info!(
             "cache connected (redis@{}, {}ms)",

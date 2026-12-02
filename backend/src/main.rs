@@ -212,7 +212,30 @@ async fn main() {
                     .clone()
                     .map_or(Cow::Borrowed("mcjars"), |s| s.into()),
             )
-            .traces_sample_rate(1.0),
+            .traces_sampler({
+                let sample_rate = env.sentry_tracing_sample_rate;
+
+                move |context| {
+                    let path = context
+                        .name()
+                        .split_once(' ')
+                        .map_or(context.name(), |(_, path)| path);
+
+                    if context.operation().starts_with("api::cache::") {
+                        0.0
+                    } else if context.operation() == "http.server" && path == "/" {
+                        sample_rate * 0.01
+                    } else {
+                        sample_rate
+                    }
+                }
+            })
+            .transport_channel_capacity(256)
+            .before_send({
+                let limiter = api::sentry_events::EventLimiter::default();
+
+                move |event| limiter.filter(event)
+            }),
     ));
 
     let s3 = Arc::new(api::s3::S3::new(env.clone()).await);

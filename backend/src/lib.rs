@@ -10,8 +10,10 @@ pub mod payload;
 pub mod prelude;
 pub mod requests;
 pub mod response;
+pub mod retry;
 pub mod routes;
 pub mod s3;
+pub mod sentry_events;
 pub mod utils;
 
 pub use payload::Payload;

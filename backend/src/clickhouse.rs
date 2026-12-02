@@ -109,20 +109,32 @@ impl Clickhouse {
 
                                 sqlx::query(
                                     r#"
+                                    WITH input AS (
+                                        SELECT * FROM UNNEST(
+                                            $1::text[],
+                                            $2::text[],
+                                            $3::text[],
+                                            $4::text[],
+                                            $5::text[],
+                                            $6::text[],
+                                            $7::bigint[],
+                                            $8::bigint[]
+                                        ) AS input(request_type, search_type, search_version, build_type, build_version_id, build_project_version_id, total_requests, unique_ips)
+                                    )
                                     INSERT INTO ch_request_stats (
                                         request_type, search_type, search_version, build_type, build_version_id, build_project_version_id, 
                                         total_requests, unique_ips
                                     )
-                                    SELECT * FROM UNNEST(
-                                        $1::text[],
-                                        $2::text[],
-                                        $3::text[],
-                                        $4::text[],
-                                        $5::text[],
-                                        $6::text[],
-                                        $7::bigint[],
-                                        $8::bigint[]
-                                    )
+                                    SELECT input.* FROM input
+                                    LEFT JOIN ch_request_stats
+                                        ON ch_request_stats.request_type = input.request_type
+                                        AND ch_request_stats.search_type = input.search_type
+                                        AND ch_request_stats.search_version = input.search_version
+                                        AND ch_request_stats.build_type = input.build_type
+                                        AND ch_request_stats.build_version_id = input.build_version_id
+                                        AND ch_request_stats.build_project_version_id = input.build_project_version_id
+                                    WHERE ch_request_stats.request_type IS NULL
+                                        OR (ch_request_stats.total_requests, ch_request_stats.unique_ips) IS DISTINCT FROM (input.total_requests, input.unique_ips)
                                     ON CONFLICT (request_type, search_type, search_version, build_type, build_version_id, build_project_version_id)
                                     DO UPDATE SET
                                         total_requests = EXCLUDED.total_requests,
@@ -252,23 +264,36 @@ impl Clickhouse {
 
                                 sqlx::query(
                                     r#"
+                                    WITH input AS (
+                                        SELECT * FROM UNNEST(
+                                            $1::text[],
+                                            $2::text[],
+                                            $3::text[],
+                                            $4::text[],
+                                            $5::text[],
+                                            $6::text[],
+                                            $7::date[],
+                                            $8::smallint[],
+                                            $9::bigint[],
+                                            $10::bigint[]
+                                        ) AS input(request_type, search_type, search_version, build_type, build_version_id, build_project_version_id, date_only, day, total_requests, unique_ips)
+                                    )
                                     INSERT INTO ch_request_stats_daily (
                                         request_type, search_type, search_version, build_type, build_version_id, build_project_version_id, 
                                         date_only, day, 
                                         total_requests, unique_ips
                                     )
-                                    SELECT * FROM UNNEST(
-                                        $1::text[], 
-                                        $2::text[], 
-                                        $3::text[], 
-                                        $4::text[], 
-                                        $5::text[], 
-                                        $6::text[], 
-                                        $7::date[], 
-                                        $8::smallint[], 
-                                        $9::bigint[], 
-                                        $10::bigint[]
-                                    )
+                                    SELECT input.* FROM input
+                                    LEFT JOIN ch_request_stats_daily
+                                        ON ch_request_stats_daily.request_type = input.request_type
+                                        AND ch_request_stats_daily.search_type = input.search_type
+                                        AND ch_request_stats_daily.search_version = input.search_version
+                                        AND ch_request_stats_daily.build_type = input.build_type
+                                        AND ch_request_stats_daily.build_version_id = input.build_version_id
+                                        AND ch_request_stats_daily.build_project_version_id = input.build_project_version_id
+                                        AND ch_request_stats_daily.date_only = input.date_only
+                                    WHERE ch_request_stats_daily.request_type IS NULL
+                                        OR (ch_request_stats_daily.total_requests, ch_request_stats_daily.unique_ips) IS DISTINCT FROM (input.total_requests, input.unique_ips)
                                     ON CONFLICT (request_type, search_type, search_version, build_type, build_version_id, build_project_version_id, date_only)
                                     DO UPDATE SET
                                         total_requests = EXCLUDED.total_requests,
@@ -376,19 +401,29 @@ impl Clickhouse {
 
                                 sqlx::query(
                                     r#"
+                                    WITH input AS (
+                                        SELECT * FROM UNNEST(
+                                            $1::text[],
+                                            $2::text[],
+                                            $3::text[],
+                                            $4::text[],
+                                            $5::bigint[],
+                                            $6::bigint[],
+                                            $7::bigint[]
+                                        ) AS input(root, path, kind, extension, total_requests, unique_ips, total_bytes)
+                                    )
                                     INSERT INTO ch_file_stats (
                                         root, path, kind, extension,
                                         total_requests, unique_ips, total_bytes
                                     )
-                                    SELECT * FROM UNNEST(
-                                        $1::text[],
-                                        $2::text[],
-                                        $3::text[],
-                                        $4::text[],
-                                        $5::bigint[],
-                                        $6::bigint[],
-                                        $7::bigint[]
-                                    )
+                                    SELECT input.* FROM input
+                                    LEFT JOIN ch_file_stats
+                                        ON ch_file_stats.root = input.root
+                                        AND ch_file_stats.path = input.path
+                                        AND ch_file_stats.kind = input.kind
+                                        AND ch_file_stats.extension = input.extension
+                                    WHERE ch_file_stats.root IS NULL
+                                        OR (ch_file_stats.total_requests, ch_file_stats.unique_ips, ch_file_stats.total_bytes) IS DISTINCT FROM (input.total_requests, input.unique_ips, input.total_bytes)
                                     ON CONFLICT (root, path, kind, extension)
                                     DO UPDATE SET
                                         total_requests = EXCLUDED.total_requests,
@@ -506,22 +541,33 @@ impl Clickhouse {
 
                                 sqlx::query(
                                     r#"
+                                    WITH input AS (
+                                        SELECT * FROM UNNEST(
+                                            $1::text[],
+                                            $2::text[],
+                                            $3::text[],
+                                            $4::text[],
+                                            $5::date[],
+                                            $6::smallint[],
+                                            $7::bigint[],
+                                            $8::bigint[],
+                                            $9::bigint[]
+                                        ) AS input(root, path, kind, extension, date_only, day, total_requests, unique_ips, total_bytes)
+                                    )
                                     INSERT INTO ch_file_stats_daily (
                                         root, path, kind, extension,
                                         date_only, day,
                                         total_requests, unique_ips, total_bytes
                                     )
-                                    SELECT * FROM UNNEST(
-                                        $1::text[],
-                                        $2::text[],
-                                        $3::text[],
-                                        $4::text[],
-                                        $5::date[],
-                                        $6::smallint[],
-                                        $7::bigint[],
-                                        $8::bigint[],
-                                        $9::bigint[]
-                                    )
+                                    SELECT input.* FROM input
+                                    LEFT JOIN ch_file_stats_daily
+                                        ON ch_file_stats_daily.root = input.root
+                                        AND ch_file_stats_daily.path = input.path
+                                        AND ch_file_stats_daily.kind = input.kind
+                                        AND ch_file_stats_daily.extension = input.extension
+                                        AND ch_file_stats_daily.date_only = input.date_only
+                                    WHERE ch_file_stats_daily.root IS NULL
+                                        OR (ch_file_stats_daily.total_requests, ch_file_stats_daily.unique_ips, ch_file_stats_daily.total_bytes) IS DISTINCT FROM (input.total_requests, input.unique_ips, input.total_bytes)
                                     ON CONFLICT (root, path, kind, extension, date_only)
                                     DO UPDATE SET
                                         total_requests = EXCLUDED.total_requests,
