@@ -51,6 +51,22 @@ pub fn slice_up_to(s: &str, max_len: usize) -> &str {
 }
 
 #[inline]
+pub fn utc_now() -> jiff::civil::DateTime {
+    jiff::tz::TimeZone::UTC.to_datetime(jiff::Timestamp::now())
+}
+
+#[inline]
+pub fn utc_timestamp(datetime: jiff::civil::DateTime) -> jiff::Timestamp {
+    jiff::tz::TimeZone::UTC
+        .to_timestamp(datetime)
+        .unwrap_or(if datetime.year() < 0 {
+            jiff::Timestamp::MIN
+        } else {
+            jiff::Timestamp::MAX
+        })
+}
+
+#[inline]
 pub fn escape_html(data: &str) -> String {
     let mut escaped = String::with_capacity(data.len());
 

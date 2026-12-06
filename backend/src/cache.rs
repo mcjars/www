@@ -284,7 +284,7 @@ impl Cache {
             client.as_ref()
         );
 
-        let now = chrono::Utc::now().timestamp();
+        let now = jiff::Timestamp::now().as_second();
 
         let expiry = self.client.expiretime(&*key).await.unwrap_or_default();
         let expire_unix: u64 = if expiry > now + 2 {

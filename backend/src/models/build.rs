@@ -1,7 +1,7 @@
 use super::{BaseModel, r#type::ServerType, version::VersionType};
 use crate::prelude::IteratorExtension;
 use serde::{Deserialize, Serialize};
-use sqlx::{Row, postgres::PgRow, prelude::Type, types::chrono::NaiveDateTime};
+use sqlx::{Row, postgres::PgRow, prelude::Type};
 use std::collections::BTreeMap;
 use utoipa::ToSchema;
 
@@ -91,7 +91,8 @@ pub struct Build {
     pub installation: Vec<Vec<InstallationStep>>,
     pub changes: Vec<compact_str::CompactString>,
 
-    pub created: Option<NaiveDateTime>,
+    #[serde(serialize_with = "crate::serialize::datetime_option")]
+    pub created: Option<jiff::civil::DateTime>,
 }
 
 impl BaseModel for Build {
@@ -200,7 +201,11 @@ impl BaseModel for Build {
             changes: serde_json::from_value(
                 row.try_get(compact_str::format_compact!("{prefix}changes").as_str())?,
             )?,
-            created: row.try_get(compact_str::format_compact!("{prefix}created").as_str())?,
+            created: row
+                .try_get::<Option<jiff_sqlx::DateTime>, _>(
+                    compact_str::format_compact!("{prefix}created").as_str(),
+                )?
+                .map(jiff_sqlx::DateTime::to_jiff),
         })
     }
 }
@@ -357,8 +362,10 @@ impl Build {
                 java: query[1].try_get("version_java").unwrap_or(21),
                 builds: query[1].try_get("build_count").unwrap_or(0),
                 created: query[1]
-                    .try_get("version_created")
-                    .unwrap_or(query[1].try_get("version2_created").unwrap_or_default()),
+                    .try_get::<jiff_sqlx::DateTime, _>("version_created")
+                    .or_else(|_| query[1].try_get::<jiff_sqlx::DateTime, _>("version2_created"))
+                    .map(jiff_sqlx::DateTime::to_jiff)
+                    .unwrap_or(jiff::civil::datetime(1970, 1, 1, 0, 0, 0, 0)),
             };
             let version = super::version::Version::minified(database, cache, &build)
                 .await?
@@ -573,7 +580,7 @@ impl Build {
             java: self.java.map(|java| java as u16),
             installation: self.installation,
             changes: self.changes,
-            created: self.created.map(|dt| dt.and_utc()),
+            created: self.created.map(crate::utils::utc_timestamp),
         }
     }
 }
@@ -594,5 +601,6 @@ pub struct ApiBuildV3 {
     pub installation: Vec<Vec<InstallationStep>>,
     pub changes: Vec<compact_str::CompactString>,
 
-    pub created: Option<chrono::DateTime<chrono::Utc>>,
+    #[serde(serialize_with = "crate::serialize::timestamp_option")]
+    pub created: Option<jiff::Timestamp>,
 }

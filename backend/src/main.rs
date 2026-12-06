@@ -520,7 +520,7 @@ async fn main() {
                 <url><loc>https://mcjars.app/ai</loc></url>
                 ".trim().to_string();
 
-                let now = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+                let now = jiff::Timestamp::now().strftime("%Y-%m-%dT%H:%M:%SZ").to_string();
 
                 for r#type in ServerType::variants(&state.env) {
                     sitemap.push_str(&format!(

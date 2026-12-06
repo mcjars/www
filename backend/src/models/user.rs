@@ -1,8 +1,9 @@
 use super::BaseModel;
+use jiff_sqlx::ToSqlx;
 use rand::{RngExt, distr::SampleString};
 use serde::{Deserialize, Serialize};
 use sha2::Digest;
-use sqlx::{Row, postgres::PgRow, types::chrono::NaiveDateTime};
+use sqlx::{Row, postgres::PgRow};
 use std::collections::BTreeMap;
 use utoipa::ToSchema;
 
@@ -17,8 +18,10 @@ pub struct User {
     pub email: compact_str::CompactString,
     pub login: compact_str::CompactString,
 
-    pub last_login: NaiveDateTime,
-    pub created: NaiveDateTime,
+    #[serde(serialize_with = "crate::serialize::datetime")]
+    pub last_login: jiff::civil::DateTime,
+    #[serde(serialize_with = "crate::serialize::datetime")]
+    pub created: jiff::civil::DateTime,
 }
 
 impl BaseModel for User {
@@ -76,8 +79,16 @@ impl BaseModel for User {
             name: row.try_get(compact_str::format_compact!("{prefix}name").as_str())?,
             email: row.try_get(compact_str::format_compact!("{prefix}email").as_str())?,
             login: row.try_get(compact_str::format_compact!("{prefix}login").as_str())?,
-            last_login: row.try_get(compact_str::format_compact!("{prefix}last_login").as_str())?,
-            created: row.try_get(compact_str::format_compact!("{prefix}created").as_str())?,
+            last_login: row
+                .try_get::<jiff_sqlx::DateTime, _>(
+                    compact_str::format_compact!("{prefix}last_login").as_str(),
+                )?
+                .to_jiff(),
+            created: row
+                .try_get::<jiff_sqlx::DateTime, _>(
+                    compact_str::format_compact!("{prefix}created").as_str(),
+                )?
+                .to_jiff(),
         })
     }
 }
@@ -219,8 +230,10 @@ pub struct UserSession {
     pub ip: sqlx::types::ipnetwork::IpNetwork,
     pub user_agent: compact_str::CompactString,
 
-    pub last_used: NaiveDateTime,
-    pub created: NaiveDateTime,
+    #[serde(serialize_with = "crate::serialize::datetime")]
+    pub last_used: jiff::civil::DateTime,
+    #[serde(serialize_with = "crate::serialize::datetime")]
+    pub created: jiff::civil::DateTime,
 }
 
 impl BaseModel for UserSession {
@@ -263,8 +276,16 @@ impl BaseModel for UserSession {
             id: row.try_get(compact_str::format_compact!("{prefix}id").as_str())?,
             ip: row.try_get(compact_str::format_compact!("{prefix}ip").as_str())?,
             user_agent: row.try_get(compact_str::format_compact!("{prefix}user_agent").as_str())?,
-            last_used: row.try_get(compact_str::format_compact!("{prefix}last_used").as_str())?,
-            created: row.try_get(compact_str::format_compact!("{prefix}created").as_str())?,
+            last_used: row
+                .try_get::<jiff_sqlx::DateTime, _>(
+                    compact_str::format_compact!("{prefix}last_used").as_str(),
+                )?
+                .to_jiff(),
+            created: row
+                .try_get::<jiff_sqlx::DateTime, _>(
+                    compact_str::format_compact!("{prefix}created").as_str(),
+                )?
+                .to_jiff(),
         })
     }
 }
@@ -280,7 +301,7 @@ impl UserSession {
         let key_id = rand::distr::Alphanumeric.sample_string(&mut rand::rng(), 16);
 
         let mut hash = sha2::Sha256::new();
-        hash.update(chrono::Utc::now().timestamp().to_be_bytes());
+        hash.update(jiff::Timestamp::now().as_second().to_be_bytes());
         hash.update(user_id.to_be_bytes());
         hash.update(rand::rng().random::<[u8; 32]>());
         let hash = hex::encode(hash.finalize());
@@ -319,7 +340,7 @@ impl UserSession {
         .bind(self.id)
         .bind(self.ip)
         .bind(&self.user_agent)
-        .bind(self.last_used)
+        .bind(self.last_used.to_sqlx())
         .execute(database.write())
         .await?;
 

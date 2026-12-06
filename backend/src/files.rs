@@ -1,6 +1,6 @@
 use crate::models::file::File;
-use chrono::NaiveDateTime;
 use compact_str::ToCompactString;
+use jiff_sqlx::ToSqlx;
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
@@ -75,7 +75,7 @@ struct CachedFile {
     size: u64,
     ready: bool,
 
-    last_access: NaiveDateTime,
+    last_access: jiff::civil::DateTime,
     last_access_written: bool,
 
     progress: watch::Receiver<FillProgress>,
@@ -163,7 +163,7 @@ impl FileCache {
             id,
             size: file_size,
             ready: false,
-            last_access: chrono::Utc::now().naive_utc(),
+            last_access: crate::utils::utc_now(),
             last_access_written: false,
             progress: rx,
         }));
@@ -183,7 +183,7 @@ impl FileCache {
     ) -> std::io::Result<Box<dyn tokio::io::AsyncRead + Send + Unpin>> {
         let (id, ready, progress) = {
             let mut entry = entry.lock().await;
-            entry.last_access = chrono::Utc::now().naive_utc();
+            entry.last_access = crate::utils::utc_now();
             entry.last_access_written = false;
             (entry.id, entry.ready, entry.progress.clone())
         };
@@ -453,7 +453,7 @@ impl FileCache {
                 SET last_access = $1
                 WHERE files.path = $2::varchar[] AND (files.last_access IS NULL OR files.last_access < $1)
                 "#,
-                last_access,
+                last_access.to_sqlx() as _,
                 &path
                     .components()
                     .filter(|c| c.as_os_str().to_str().is_some_and(|s| !s.is_empty()))
@@ -471,8 +471,7 @@ impl FileCache {
             tracing::info!("processed {} pending files", pending_files_len);
         }
 
-        let deletion_threshold =
-            chrono::Utc::now().naive_utc() - std::time::Duration::from_hours(24);
+        let deletion_threshold = crate::utils::utc_now() - std::time::Duration::from_hours(24);
 
         let mut cached_files = self.cached_files.write().await;
         let deletable = cached_files

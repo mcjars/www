@@ -3,7 +3,6 @@ use axum::{
     body::Bytes,
     http::{Method, request::Parts},
 };
-use chrono::NaiveDateTime;
 use compact_str::ToCompactString;
 use futures_util::Stream;
 use rand::distr::SampleString;
@@ -39,7 +38,7 @@ pub struct Request {
 
     data: Option<serde_json::Value>,
     user_agent: String,
-    created: NaiveDateTime,
+    created: jiff::Timestamp,
 }
 
 #[derive(Debug, Serialize, clickhouse::Row)]
@@ -63,8 +62,8 @@ pub struct ClickhouseRequest {
 
     user_agent: String,
 
-    #[serde(with = "clickhouse::serde::chrono::datetime64::millis")]
-    created: chrono::DateTime<chrono::Utc>,
+    #[serde(serialize_with = "crate::clickhouse::row_serde::serialize_datetime64_millis")]
+    created: jiff::Timestamp,
 }
 
 impl From<Request> for ClickhouseRequest {
@@ -99,7 +98,7 @@ impl From<Request> for ClickhouseRequest {
             continent: req.continent.and_then(|c| c.as_bytes().try_into().ok()),
             country: req.country.and_then(|c| c.as_bytes().try_into().ok()),
             user_agent: req.user_agent,
-            created: req.created.and_utc(),
+            created: req.created,
         }
     }
 }
@@ -143,7 +142,7 @@ pub struct FileRequest {
     country: Option<compact_str::CompactString>,
 
     user_agent: String,
-    created: NaiveDateTime,
+    created: jiff::Timestamp,
 }
 
 #[derive(Debug, Serialize, clickhouse::Row)]
@@ -170,8 +169,8 @@ pub struct ClickhouseFileRequest {
 
     user_agent: String,
 
-    #[serde(with = "clickhouse::serde::chrono::datetime64::millis")]
-    created: chrono::DateTime<chrono::Utc>,
+    #[serde(serialize_with = "crate::clickhouse::row_serde::serialize_datetime64_millis")]
+    created: jiff::Timestamp,
 }
 
 impl From<FileRequest> for ClickhouseFileRequest {
@@ -210,7 +209,7 @@ impl From<FileRequest> for ClickhouseFileRequest {
             continent: req.continent.and_then(|c| c.as_bytes().try_into().ok()),
             country: req.country.and_then(|c| c.as_bytes().try_into().ok()),
             user_agent: req.user_agent,
-            created: req.created.and_utc(),
+            created: req.created,
         }
     }
 }
@@ -594,7 +593,7 @@ impl RequestLogger {
                 .map(|ua| crate::utils::slice_up_to(ua.to_str().unwrap_or("unknown"), 255))
                 .unwrap_or("unknown")
                 .to_string(),
-            created: chrono::Utc::now().naive_utc(),
+            created: jiff::Timestamp::now(),
         };
 
         let id = data.id.clone();
@@ -688,7 +687,7 @@ impl RequestLogger {
                 .map(|ua| crate::utils::slice_up_to(ua.to_str().unwrap_or("unknown"), 255))
                 .unwrap_or("unknown")
                 .to_string(),
-            created: chrono::Utc::now().naive_utc(),
+            created: jiff::Timestamp::now(),
         };
 
         let id = data.id.clone();
@@ -772,7 +771,7 @@ impl RequestLogger {
     }
 
     pub async fn process(&self) -> Result<(), anyhow::Error> {
-        let now = chrono::Utc::now().naive_utc();
+        let now = jiff::Timestamp::now();
 
         let mut processing = self.processing.lock().await;
         let length = processing.len();
@@ -780,12 +779,12 @@ impl RequestLogger {
         self.pending
             .lock()
             .await
-            .retain(|r| r.created > now - chrono::Duration::seconds(60));
+            .retain(|r| r.created > now - jiff::SignedDuration::from_secs(60));
 
         let mut requests = processing
             .splice(0..std::cmp::min(30, length), Vec::new())
             .collect::<Vec<_>>();
-        processing.retain(|r| r.created > now - chrono::Duration::seconds(300));
+        processing.retain(|r| r.created > now - jiff::SignedDuration::from_secs(300));
 
         drop(processing);
 
@@ -795,12 +794,12 @@ impl RequestLogger {
         self.pending_files
             .lock()
             .await
-            .retain(|r| r.created > now - chrono::Duration::seconds(3600));
+            .retain(|r| r.created > now - jiff::SignedDuration::from_secs(3600));
 
         let mut file_requests = processing_files
             .splice(0..std::cmp::min(30, files_length), Vec::new())
             .collect::<Vec<_>>();
-        processing_files.retain(|r| r.created > now - chrono::Duration::seconds(3600));
+        processing_files.retain(|r| r.created > now - jiff::SignedDuration::from_secs(3600));
 
         drop(processing_files);
 

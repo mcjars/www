@@ -5,7 +5,7 @@ use super::{
 };
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
-use sqlx::{Row, prelude::Type, types::chrono::NaiveDateTime};
+use sqlx::{Row, prelude::Type};
 use utoipa::ToSchema;
 
 #[derive(ToSchema, Serialize, Deserialize, Type)]
@@ -27,7 +27,8 @@ pub struct MinifiedVersion {
 
     pub builds: i64,
 
-    pub created: NaiveDateTime,
+    #[serde(serialize_with = "crate::serialize::datetime")]
+    pub created: jiff::civil::DateTime,
 }
 
 impl MinifiedVersion {
@@ -38,7 +39,7 @@ impl MinifiedVersion {
             supported: self.supported,
             java: self.java as u16,
             builds: self.builds as u64,
-            created: self.created.and_utc(),
+            created: crate::utils::utc_timestamp(self.created),
         }
     }
 }
@@ -49,7 +50,8 @@ pub struct MinifiedVersionStats {
     pub supported: bool,
     pub java: i16,
 
-    pub created: NaiveDateTime,
+    #[serde(serialize_with = "crate::serialize::datetime")]
+    pub created: jiff::civil::DateTime,
     pub builds: IndexMap<ServerType, i64>,
 }
 
@@ -107,7 +109,9 @@ impl MinifiedVersionStats {
                     supported: data[0].try_get("minecraft_version_supported")?,
                     java: data[0].try_get("minecraft_version_java")?,
                     builds,
-                    created: data[0].try_get("minecraft_version_created")?,
+                    created: data[0]
+                        .try_get::<jiff_sqlx::DateTime, _>("minecraft_version_created")?
+                        .to_jiff(),
                 }))
             })
             .await
@@ -118,7 +122,7 @@ impl MinifiedVersionStats {
             r#type: self.r#type,
             supported: self.supported,
             java: self.java as u16,
-            created: self.created.and_utc(),
+            created: crate::utils::utc_timestamp(self.created),
             builds: self
                 .builds
                 .into_iter()
@@ -136,7 +140,8 @@ pub struct Version {
 
     pub builds: i64,
 
-    pub created: NaiveDateTime,
+    #[serde(serialize_with = "crate::serialize::datetime")]
+    pub created: jiff::civil::DateTime,
     pub latest: super::build::Build,
 }
 
@@ -289,9 +294,9 @@ impl Version {
                         let latest = super::build::Build::map(None, row)?;
                         let id = latest.project_version_id.clone().unwrap();
 
-                        const JAVA_MAPPING: &[(chrono::NaiveDate, i16)] = &[
-                            (chrono::NaiveDate::from_ymd_opt(2026, 7, 1).unwrap(), 25),
-                            (chrono::NaiveDate::from_ymd_opt(1999, 1, 1).unwrap(), 21),
+                        const JAVA_MAPPING: &[(jiff::civil::Date, i16)] = &[
+                            (jiff::civil::date(2026, 7, 1), 25),
+                            (jiff::civil::date(1999, 1, 1), 21),
                         ];
 
                         let mut version = Version {
@@ -299,7 +304,7 @@ impl Version {
                             supported: i == data.len() - 1,
                             java: 0,
                             builds: row.get("builds"),
-                            created: row.get("created_oldest"),
+                            created: row.get::<jiff_sqlx::DateTime, _>("created_oldest").to_jiff(),
                             latest,
                         };
 
@@ -355,7 +360,9 @@ impl Version {
                             supported: row.try_get("minecraft_version_supported")?,
                             java: row.try_get("minecraft_version_java")?,
                             builds: row.try_get("builds")?,
-                            created: row.try_get("minecraft_version_created")?,
+                            created: row
+                                .try_get::<jiff_sqlx::DateTime, _>("minecraft_version_created")?
+                                .to_jiff(),
                             latest: super::build::Build::map(None, &row)?,
                         };
 
@@ -401,7 +408,7 @@ impl Version {
             supported: self.supported,
             java: self.java as u16,
             builds: self.builds as u64,
-            created: self.created.and_utc(),
+            created: crate::utils::utc_timestamp(self.created),
             latest: self.latest.into_api_v3(),
         }
     }
@@ -418,7 +425,8 @@ pub struct ApiMinifiedVersionV3 {
 
     pub builds: u64,
 
-    pub created: chrono::DateTime<chrono::Utc>,
+    #[serde(serialize_with = "crate::serialize::timestamp")]
+    pub created: jiff::Timestamp,
 }
 
 #[derive(ToSchema, Serialize, Deserialize)]
@@ -428,7 +436,8 @@ pub struct ApiMinifiedVersionStatsV3 {
     pub supported: bool,
     pub java: u16,
 
-    pub created: chrono::DateTime<chrono::Utc>,
+    #[serde(serialize_with = "crate::serialize::timestamp")]
+    pub created: jiff::Timestamp,
     pub builds: IndexMap<ServerType, u64>,
 }
 
@@ -443,6 +452,7 @@ pub struct ApiVersionV3 {
 
     pub builds: u64,
 
-    pub created: chrono::DateTime<chrono::Utc>,
+    #[serde(serialize_with = "crate::serialize::timestamp")]
+    pub created: jiff::Timestamp,
     pub latest: super::build::ApiBuildV3,
 }

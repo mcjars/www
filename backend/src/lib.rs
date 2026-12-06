@@ -14,6 +14,7 @@ pub mod retry;
 pub mod routes;
 pub mod s3;
 pub mod sentry_events;
+pub mod serialize;
 pub mod utils;
 
 pub use payload::Payload;

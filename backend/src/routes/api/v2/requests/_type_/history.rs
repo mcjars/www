@@ -8,8 +8,8 @@ mod get {
         routes::{ApiError, GetState},
     };
     use axum::{extract::Path, http::StatusCode};
-    use chrono::Datelike;
     use indexmap::IndexMap;
+    use jiff_sqlx::ToSqlx;
     use serde::{Deserialize, Serialize};
     use sqlx::Row;
     use utoipa::ToSchema;
@@ -65,7 +65,12 @@ mod get {
         state: GetState,
         Path((r#type, year, month)): Path<(ServerType, u16, u8)>,
     ) -> ApiResponseResult {
-        if year < 2024 || year > chrono::Utc::now().year() as u16 {
+        if year < 2024
+            || year
+                > jiff::Timestamp::now()
+                    .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                    .year() as u16
+        {
             return ApiResponse::error("invalid year")
                 .with_status(StatusCode::BAD_REQUEST)
                 .ok();
@@ -77,15 +82,15 @@ mod get {
                 .ok();
         }
 
-        let start = chrono::NaiveDate::from_ymd_opt(year as i32, month as u32, 1).unwrap();
+        let start = jiff::civil::date(year as i16, month as i8, 1);
         let end = {
             let next_month = if month == 12 {
-                chrono::NaiveDate::from_ymd_opt(year as i32 + 1, 1, 1).unwrap()
+                jiff::civil::date(year as i16 + 1, 1, 1)
             } else {
-                chrono::NaiveDate::from_ymd_opt(year as i32, month as u32 + 1, 1).unwrap()
+                jiff::civil::date(year as i16, month as i8 + 1, 1)
             };
 
-            next_month.pred_opt().unwrap()
+            next_month.yesterday()?
         };
 
         let requests = state
@@ -112,8 +117,8 @@ mod get {
                         "#,
                     )
                     .bind(r#type.to_string())
-                    .bind(start)
-                    .bind(end)
+                    .bind(start.to_sqlx())
+                    .bind(end.to_sqlx())
                     .fetch_all(state.database.read())
                     .await?;
 

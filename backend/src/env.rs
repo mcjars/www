@@ -33,6 +33,16 @@ where
         )
 }
 
+struct JiffLocalTime(jiff::tz::TimeZone);
+
+impl tracing_subscriber::fmt::time::FormatTime for JiffLocalTime {
+    fn format_time(&self, w: &mut tracing_subscriber::fmt::format::Writer<'_>) -> std::fmt::Result {
+        let now = jiff::Timestamp::now();
+
+        write!(w, "{}", now.display_with_offset(self.0.to_offset(now)))
+    }
+}
+
 #[derive(Clone)]
 pub enum RedisMode {
     Redis,
@@ -308,7 +318,7 @@ impl Env {
             (None, None)
         };
         let fmt_layer = tracing_subscriber::fmt::layer()
-            .with_timer(tracing_subscriber::fmt::time::ChronoLocal::rfc_3339())
+            .with_timer(JiffLocalTime(jiff::tz::TimeZone::system()))
             .with_target(false)
             .with_level(true)
             .with_file(true)

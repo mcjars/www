@@ -1,4 +1,5 @@
 use clickhouse::query::RowCursor;
+use jiff_sqlx::ToSqlx;
 use serde::Deserialize;
 use std::sync::Arc;
 
@@ -192,8 +193,8 @@ impl Clickhouse {
                             build_type: Option<String>,
                             build_version_id: Option<String>,
                             build_project_version_id: Option<String>,
-                            #[serde(with = "clickhouse::serde::chrono::date")]
-                            date_only: chrono::NaiveDate,
+                            #[serde(deserialize_with = "row_serde::deserialize_date")]
+                            date_only: jiff::civil::Date,
                             day: u8,
                             total_requests: u64,
                             unique_ips: u64,
@@ -254,8 +255,8 @@ impl Clickhouse {
                                     .iter()
                                     .map(|r| r.build_project_version_id.as_deref())
                                     .collect();
-                                let date_only: Vec<chrono::NaiveDate> =
-                                    buffer.iter().map(|r| r.date_only).collect();
+                                let date_only: Vec<jiff_sqlx::Date> =
+                                    buffer.iter().map(|r| r.date_only.to_sqlx()).collect();
                                 let day: Vec<i16> = buffer.iter().map(|r| r.day as i16).collect();
                                 let total_requests: Vec<i64> =
                                     buffer.iter().map(|r| r.total_requests as i64).collect();
@@ -479,8 +480,8 @@ impl Clickhouse {
                             path: String,
                             kind: String,
                             extension: String,
-                            #[serde(with = "clickhouse::serde::chrono::date")]
-                            date_only: chrono::NaiveDate,
+                            #[serde(deserialize_with = "row_serde::deserialize_date")]
+                            date_only: jiff::civil::Date,
                             day: u8,
                             total_requests: u64,
                             unique_ips: u64,
@@ -529,8 +530,8 @@ impl Clickhouse {
                                     buffer.iter().map(|r| r.kind.as_str()).collect();
                                 let extensions: Vec<&str> =
                                     buffer.iter().map(|r| r.extension.as_str()).collect();
-                                let date_only: Vec<chrono::NaiveDate> =
-                                    buffer.iter().map(|r| r.date_only).collect();
+                                let date_only: Vec<jiff_sqlx::Date> =
+                                    buffer.iter().map(|r| r.date_only.to_sqlx()).collect();
                                 let day: Vec<i16> = buffer.iter().map(|r| r.day as i16).collect();
                                 let total_requests: Vec<i64> =
                                     buffer.iter().map(|r| r.total_requests as i64).collect();
@@ -625,5 +626,26 @@ impl Clickhouse {
     #[inline]
     pub fn client(&self) -> &clickhouse::Client {
         &self.client
+    }
+}
+
+pub mod row_serde {
+    use serde::{Deserialize, Deserializer, Serializer, de::Error};
+
+    pub fn serialize_datetime64_millis<S: Serializer>(
+        value: &jiff::Timestamp,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        serializer.serialize_i64(value.as_millisecond())
+    }
+
+    pub fn deserialize_date<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<jiff::civil::Date, D::Error> {
+        let days = u16::deserialize(deserializer)?;
+
+        jiff::civil::date(1970, 1, 1)
+            .checked_add(jiff::Span::new().days(days))
+            .map_err(D::Error::custom)
     }
 }

@@ -1,6 +1,6 @@
 use super::BaseModel;
 use serde::{Deserialize, Serialize};
-use sqlx::{Row, postgres::PgRow, types::chrono::NaiveDateTime};
+use sqlx::{Row, postgres::PgRow};
 use std::collections::BTreeMap;
 use utoipa::ToSchema;
 
@@ -13,8 +13,10 @@ pub struct Node {
     pub url: compact_str::CompactString,
     pub version: compact_str::CompactString,
 
-    pub last_seen: NaiveDateTime,
-    pub created: NaiveDateTime,
+    #[serde(serialize_with = "crate::serialize::datetime")]
+    pub last_seen: jiff::civil::DateTime,
+    #[serde(serialize_with = "crate::serialize::datetime")]
+    pub created: jiff::civil::DateTime,
 }
 
 impl BaseModel for Node {
@@ -55,8 +57,16 @@ impl BaseModel for Node {
             name: row.try_get(compact_str::format_compact!("{prefix}name").as_str())?,
             url: row.try_get(compact_str::format_compact!("{prefix}url").as_str())?,
             version: row.try_get(compact_str::format_compact!("{prefix}version").as_str())?,
-            last_seen: row.try_get(compact_str::format_compact!("{prefix}last_seen").as_str())?,
-            created: row.try_get(compact_str::format_compact!("{prefix}created").as_str())?,
+            last_seen: row
+                .try_get::<jiff_sqlx::DateTime, _>(
+                    compact_str::format_compact!("{prefix}last_seen").as_str(),
+                )?
+                .to_jiff(),
+            created: row
+                .try_get::<jiff_sqlx::DateTime, _>(
+                    compact_str::format_compact!("{prefix}created").as_str(),
+                )?
+                .to_jiff(),
         })
     }
 }
@@ -102,6 +112,6 @@ impl Node {
     #[inline]
     pub fn alive(&self) -> bool {
         self.last_seen
-            > chrono::Utc::now().naive_utc() - chrono::Duration::seconds(ALIVE_WINDOW_SECONDS)
+            > crate::utils::utc_now() - jiff::SignedDuration::from_secs(ALIVE_WINDOW_SECONDS)
     }
 }

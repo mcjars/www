@@ -326,8 +326,12 @@ mod post {
                         java: query[1].try_get("version_java").unwrap_or(21),
                         builds: query[1].try_get("build_count").unwrap_or(0),
                         created: query[1]
-                            .try_get("version_created")
-                            .unwrap_or(query[1].try_get("version2_created").unwrap_or_default()),
+                            .try_get::<jiff_sqlx::DateTime, _>("version_created")
+                            .or_else(|_| {
+                                query[1].try_get::<jiff_sqlx::DateTime, _>("version2_created")
+                            })
+                            .map(jiff_sqlx::DateTime::to_jiff)
+                            .unwrap_or(jiff::civil::datetime(1970, 1, 1, 0, 0, 0, 0)),
                     };
                     let version = Version::minified(database, cache, &build)
                         .await?

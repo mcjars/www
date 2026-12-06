@@ -3,7 +3,7 @@ use crate::prelude::IteratorExtension;
 use rand::RngExt;
 use serde::{Deserialize, Serialize};
 use sha2::Digest;
-use sqlx::{Row, postgres::PgRow, types::chrono::NaiveDateTime};
+use sqlx::{Row, postgres::PgRow};
 use std::collections::BTreeMap;
 use utoipa::ToSchema;
 
@@ -21,7 +21,8 @@ pub struct Organization {
 
     #[serde(skip)]
     pub subuser_pending: bool,
-    pub created: NaiveDateTime,
+    #[serde(serialize_with = "crate::serialize::datetime")]
+    pub created: jiff::civil::DateTime,
 }
 
 impl BaseModel for Organization {
@@ -88,7 +89,11 @@ impl BaseModel for Organization {
             .unwrap(),
 
             subuser_pending: row.try_get("pending").unwrap_or(false),
-            created: row.try_get(compact_str::format_compact!("{prefix}created").as_str())?,
+            created: row
+                .try_get::<jiff_sqlx::DateTime, _>(
+                    compact_str::format_compact!("{prefix}created").as_str(),
+                )?
+                .to_jiff(),
         })
     }
 }
@@ -363,7 +368,8 @@ pub struct OrganizationKey {
     #[schema(ignore)]
     pub key_id: compact_str::CompactString,
 
-    pub created: NaiveDateTime,
+    #[serde(serialize_with = "crate::serialize::datetime")]
+    pub created: jiff::civil::DateTime,
 }
 
 impl BaseModel for OrganizationKey {
@@ -408,7 +414,11 @@ impl BaseModel for OrganizationKey {
             name: row.try_get(compact_str::format_compact!("{prefix}name").as_str())?,
             key_id: row.try_get(compact_str::format_compact!("{prefix}key_id").as_str())?,
 
-            created: row.try_get(compact_str::format_compact!("{prefix}created").as_str())?,
+            created: row
+                .try_get::<jiff_sqlx::DateTime, _>(
+                    compact_str::format_compact!("{prefix}created").as_str(),
+                )?
+                .to_jiff(),
         })
     }
 }
@@ -421,7 +431,7 @@ impl OrganizationKey {
         name: &str,
     ) -> Result<(bool, String), anyhow::Error> {
         let mut hash = sha2::Sha256::new();
-        hash.update(chrono::Utc::now().timestamp().to_be_bytes());
+        hash.update(jiff::Timestamp::now().as_second().to_be_bytes());
         hash.update(organization_id.to_be_bytes());
         hash.update(rand::rng().random::<[u8; 32]>());
         let hash = hex::encode(hash.finalize());
@@ -534,7 +544,8 @@ pub struct OrganizationSubuser {
     pub user: super::user::ApiUser,
     pub pending: bool,
 
-    pub created: NaiveDateTime,
+    #[serde(serialize_with = "crate::serialize::datetime")]
+    pub created: jiff::civil::DateTime,
 }
 
 impl BaseModel for OrganizationSubuser {
@@ -572,7 +583,11 @@ impl BaseModel for OrganizationSubuser {
             organization_id: row
                 .try_get(compact_str::format_compact!("{prefix}organization_id").as_str())?,
             user: super::user::User::map(Some("user_"), row)?.api_user(pending),
-            created: row.try_get(compact_str::format_compact!("{prefix}created").as_str())?,
+            created: row
+                .try_get::<jiff_sqlx::DateTime, _>(
+                    compact_str::format_compact!("{prefix}created").as_str(),
+                )?
+                .to_jiff(),
             pending,
         })
     }

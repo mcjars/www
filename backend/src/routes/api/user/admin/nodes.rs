@@ -7,7 +7,6 @@ mod get {
         response::{ApiResponse, ApiResponseResult},
         routes::GetState,
     };
-    use chrono::NaiveDateTime;
     use serde::Serialize;
     use std::collections::HashMap;
     use utoipa::ToSchema;
@@ -26,8 +25,10 @@ mod get {
         alive: bool,
         latency: Option<i64>,
 
-        last_seen: NaiveDateTime,
-        created: NaiveDateTime,
+        #[serde(serialize_with = "crate::serialize::datetime")]
+        last_seen: jiff::civil::DateTime,
+        #[serde(serialize_with = "crate::serialize::datetime")]
+        created: jiff::civil::DateTime,
 
         system: Option<SystemSnapshot>,
         error: Option<String>,
@@ -89,8 +90,8 @@ mod get {
                 local: true,
                 alive: true,
                 latency: Some(0),
-                last_seen: chrono::Utc::now().naive_utc(),
-                created: chrono::Utc::now().naive_utc(),
+                last_seen: crate::utils::utc_now(),
+                created: crate::utils::utc_now(),
                 system: Some(local_system),
                 error: None,
             });

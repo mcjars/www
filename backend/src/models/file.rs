@@ -2,7 +2,7 @@ use super::BaseModel;
 use crate::prelude::IteratorExtension;
 use compact_str::ToCompactString;
 use serde::{Deserialize, Serialize};
-use sqlx::{Row, postgres::PgRow, types::chrono::NaiveDateTime};
+use sqlx::{Row, postgres::PgRow};
 use std::{collections::BTreeMap, path::Path};
 use utoipa::ToSchema;
 
@@ -22,7 +22,8 @@ pub struct File {
     #[serde(with = "serde_arrays")]
     pub sha512: [u8; 64],
 
-    pub last_access: Option<NaiveDateTime>,
+    #[serde(serialize_with = "crate::serialize::datetime_option")]
+    pub last_access: Option<jiff::civil::DateTime>,
 }
 
 impl BaseModel for File {
@@ -88,7 +89,10 @@ impl BaseModel for File {
             sha384: row.try_get(compact_str::format_compact!("{prefix}sha384").as_str())?,
             sha512: row.try_get(compact_str::format_compact!("{prefix}sha512").as_str())?,
             last_access: row
-                .try_get(compact_str::format_compact!("{prefix}last_access").as_str())?,
+                .try_get::<Option<jiff_sqlx::DateTime>, _>(
+                    compact_str::format_compact!("{prefix}last_access").as_str(),
+                )?
+                .map(jiff_sqlx::DateTime::to_jiff),
         })
     }
 }
