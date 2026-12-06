@@ -1,10 +1,8 @@
 import { drizzle } from "drizzle-orm/node-postgres"
 import * as schema from "@/schema"
 import env from "@/globals/env"
-import yaml from "js-yaml"
-import json5 from "json5"
-import toml from "toml"
 import ahocon from "ahocon"
+import * as configFormat from "@/wasm/config/config_format_wasm"
 import logger from "@/globals/logger"
 import { Pool } from "pg"
 
@@ -327,175 +325,15 @@ export default Object.assign(db, {
 	schema,
 
 	formatConfig(file: string, rawValue: string) {
-		let value = ''
-
-		for (const line of rawValue.trim().split('\n')) {
-			if (line.trimStart()[0] === '#' || !line.trim().length) continue
-
-			value += line + '\n'
-		}
-
-		if (file.endsWith('.properties')) {
-			value = value.trim().split('\n')
-				.sort()
-				.map((line) => line.startsWith('management-server-secret=') ? 'management-server-secret=xxx' : line)
-				.join('\n')
-		} else if (file.endsWith('.yml') || file.endsWith('.yaml')) {			
-			const quotedDecimalRegex = /: '([-+]?[0-9]*\.[0-9]+)'/g
-			const quotedReplacements = new Map()
-			let quotedCounter = 0
-			
-			value = value.replace(quotedDecimalRegex, (_, decimalValue) => {
-				const placeholder = `__QUOTED_DECIMAL_${quotedCounter++}__`
-				quotedReplacements.set(placeholder, decimalValue)
-				return `: ${placeholder}`
-			})
-			
-			const unquotedDecimalRegex = /: ([-+]?[0-9]*\.[0-9]+)(\s|$)/g
-			const unquotedReplacements = new Map()
-			let unquotedCounter = 0
-			
-			value = value.replace(unquotedDecimalRegex, (_, decimalValue, ending) => {
-				const placeholder = `__UNQUOTED_DECIMAL_${unquotedCounter++}__`
-				unquotedReplacements.set(placeholder, decimalValue)
-				return `: ${placeholder}${ending}`
-			})
-			
-			const loadedData = yaml.load(value)
-			
-			value = yaml.dump(loadedData, { 
-				sortKeys: true,
-				noArrayIndent: true,
-				lineWidth: Infinity
-			})
-			
-			quotedReplacements.forEach((decimalValue, placeholder) => {
-				value = value.replace(new RegExp(`${placeholder}`, 'g'), `'${decimalValue}'`)
-			})
-			
-			unquotedReplacements.forEach((decimalValue, placeholder) => {
-				value = value.replace(new RegExp(`${placeholder}`, 'g'), decimalValue)
-			})
-		} else if (file.endsWith('.json') || file.endsWith('.json5')) {
-			const loadedData: object = json5.parse(value)
-
-			function sortAndMask(obj: any): any {
-				if (Array.isArray(obj)) {
-					return obj.map(sortAndMask)
-				} else if (obj && typeof obj === 'object') {
-					const sorted: any = {}
-					for (const key of Object.keys(obj).sort()) {
-						let val = obj[key]
-						if (typeof val === 'object' && val !== null) {
-							val = sortAndMask(val)
-						} else if (key.startsWith('seed')) {
-							val = 'xxx'
-						}
-						sorted[key] = val
-					}
-
-					return sorted
-				}
-
-				return obj
-			}
-
-			const sortedMasked = sortAndMask(loadedData)
-			value = JSON.stringify(sortedMasked, null, 2)
-		}
-
-		if (file === 'velocity.toml') {
-			value = value.replace(/forwarding-secret = "(.*)"/, 'forwarding-secret = "xxx"')
-		}
-
-		if (file === 'config.yml') {
-			value = value
-				.replace(/stats_uuid: (.*)/, 'stats_uuid: xxx')
-				.replace(/stats: (.*)/, 'stats: xxx')
-		}
-
-		if (file === 'leaves.yml') {
-			value = value.replace(/server-id: (.*)/, 'server-id: xxx')
-		}
-
-		if (file === 'mohist-config/worlds.yml') {
-			value = value.replace(/^(\s+)seed: (.*)/gm, '$1seed: xxx')
-		}
-
-		value = value
-			.replace(/seed-(.*)=(.*)/g, 'seed-$1=xxx')
-			.replace(/seed-(.*): (.*)/g, 'seed-$1: xxx')
-
-		return value
+		return configFormat.format(file, rawValue)
 	},
 
 	parseConfig(file: string, value: string): object {
-		if (file.endsWith('.properties')) {
-			const obj: Record<string, string> = {}
-			for (const line of value.trim().split('\n')) {
-				if (line.trimStart()[0] === '#' || !line.trim().length) continue
+		if (file.endsWith('.conf')) return ahocon.parse(value)
 
-				const [key, ...rest] = line.split('=')
-				obj[key.trim()] = rest.join('=').trim()
-			}
-			return obj
-		} else if (file.endsWith('.yml') || file.endsWith('.yaml')) {
-			return yaml.load(value) as object
-		} else if (file.endsWith('.json') || file.endsWith('.json5')) {
-			return json5.parse(value)
-		} else if (file.endsWith('.toml')) {
-			return parseLenientToml(value)
-		} else if (file.endsWith('.conf')) {
-			return ahocon.parse(value)
-		}
+		const parsed = configFormat.parse(file, value)
+		if (parsed === undefined) throw new Error(`Unsupported config format for file: ${file}`)
 
-		throw new Error(`Unsupported config format for file: ${file}`)
+		return JSON.parse(parsed)
 	}
 })
-
-function parseLenientToml(tomlString: string): object {
-  const lines = tomlString.split('\n')
-  const lastSeenLine = new Map()
-  let currentTable = 'root'
-
-  lines.forEach((line, index) => {
-    const trimmed = line.trim()
-
-    const tableMatch = trimmed.match(/^\[(.*)\]/);
-    if (tableMatch) {
-      currentTable = tableMatch[1].trim()
-      return
-    }
-
-    const kvMatch = trimmed.match(/^([a-zA-Z0-9_.-]+)\s*=/)
-    if (kvMatch) {
-      const key = kvMatch[1].trim()
-      lastSeenLine.set(`${currentTable}::${key}`, index)
-    }
-  })
-
-  currentTable = 'root'
-  const cleanLines = lines.map((line, index) => {
-    const trimmed = line.trim()
-
-    const tableMatch = trimmed.match(/^\[(.*)\]/)
-    if (tableMatch) {
-      currentTable = tableMatch[1].trim()
-      return line
-    }
-
-    const kvMatch = trimmed.match(/^([a-zA-Z0-9_.-]+)\s*=/)
-    if (kvMatch) {
-      const key = kvMatch[1].trim()
-      const activeLineIndex = lastSeenLine.get(`${currentTable}::${key}`)
-      
-      if (activeLineIndex !== index) {
-        return `# [OVERRIDDEN] ${line}`
-      }
-    }
-
-    return line
-  })
-
-  return toml.parse(cleanLines.join('\n'))
-}

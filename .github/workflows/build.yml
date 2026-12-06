@@ -6,6 +6,26 @@ on:
       - main
 
 jobs:
+  check-config-wasm:
+    name: Check config wasm is up to date
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+
+      - name: Check config wasm is up to date
+        run: |
+          cd ./database
+          node build-config-wasm.mts --check
+
   build-frontend:
     name: Build Frontend
     runs-on: ubuntu-24.04

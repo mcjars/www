@@ -33,7 +33,7 @@ mod post {
                 .ok();
         };
 
-        let formatted = match Config::format(&data.file, &data.config) {
+        let formatted = match config_format::format(&data.file, &data.config) {
             Ok((formatted, _)) => formatted,
             Err(_) => {
                 return ApiResponse::error("unable to format config")

@@ -1,0 +1,22 @@
+[package]
+name = "config-format-wasm"
+version = "1.0.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+config-format = { path = "../config-format" }
+wasm-bindgen = "0.2.130"
+
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = [
+	"-Oz",
+	"--enable-bulk-memory",
+	"--enable-mutable-globals",
+	"--enable-nontrapping-float-to-int",
+	"--enable-reference-types",
+	"--enable-sign-ext",
+	"--enable-multivalue",
+]
