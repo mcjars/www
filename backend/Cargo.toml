@@ -14,6 +14,7 @@ tokio = { version = "1.43.0", features = ["full"] }
 utoipa = { version = "5.3.1", features = ["axum_extras", "preserve_order", "chrono", "indexmap", "uuid"] }
 utoipa-axum = "0.2.0"
 chrono = { version = "0.4.40", features = ["serde"] }
+time = "0.3.55"
 indexmap = { version = "2.7.1", features = ["serde"] }
 tower-http = { version = "0.7.0", features = ["catch-panic", "cors", "normalize-path", "timeout"] }
 tracing = "0.1.41"
@@ -29,8 +30,7 @@ sha2 = "0.11.0"
 rand = "0.10.0"
 serde_norway = "0.9.42"
 toml = "1.1.2"
-image = "0.25.5"
-tower-cookies = "0.11.0"
+image = { version = "0.25.5", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
 rust-s3 = { version = "0.39.0", default-features = false, features = ["tokio-rustls-tls"] }
 futures-util = "0.3.31"
 tower = "0.5.2"
@@ -43,13 +43,14 @@ clickhouse = { version = "0.15.0", features = ["rustls-tls", "inserter", "chrono
 anyhow = "1.0.100"
 serde-xml-rs = "0.8.2"
 rmp-serde = "1.3.1"
-accept-header = "0.2.3"
+headers-accept = "0.3.0"
+mediatype = "0.21.0"
 mime = "0.3.17"
 hex = "0.4.3"
 uuid = { version = "1.23.0", features = ["serde"] }
-axum-extra = { version = "0.12.5", features = ["query"] }
+axum-extra = { version = "0.12.5", features = ["cookie", "query"] }
 ipnetwork = { version = "0.21.1", features = ["serde"] }
-garde = { version = "0.23.0", features = ["full"] }
+garde = { version = "0.23.0", features = ["derive", "serde", "regex"] }
 rmcp = { version = "3.5", default-features = false, features = ["server", "macros", "transport-streamable-http-server"] }
 
 [target.'cfg(target_arch = "x86_64")'.dependencies]

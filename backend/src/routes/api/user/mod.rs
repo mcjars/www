@@ -6,12 +6,12 @@ use crate::{
 use axum::{
     body::Body,
     extract::Request,
-    http::StatusCode,
+    http::{StatusCode, header::SET_COOKIE},
     middleware::Next,
     response::{IntoResponse, Response},
 };
+use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
 use compact_str::ToCompactString;
-use tower_cookies::{Cookie, Cookies};
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 mod admin;
@@ -23,7 +23,7 @@ pub type GetUser = axum::extract::Extension<User>;
 
 async fn auth(
     state: GetState,
-    cookies: Cookies,
+    cookies: CookieJar,
     mut req: Request,
     next: Next,
 ) -> Result<Response, StatusCode> {
@@ -68,23 +68,32 @@ async fn auth(
         return Ok(ApiResponse::from(err).into_response());
     }
 
-    cookies.add(
-        Cookie::build(("session", session_id))
+    req.extensions_mut().insert(user);
+
+    let mut response = next.run(req).await;
+
+    let handler_set_session = response
+        .headers()
+        .get_all(SET_COOKIE)
+        .iter()
+        .any(|value| value.as_bytes().starts_with(b"session="));
+
+    if !handler_set_session {
+        let cookie = Cookie::build(("session", session_id))
             .http_only(true)
-            .same_site(tower_cookies::cookie::SameSite::Lax)
+            .same_site(SameSite::Lax)
             .secure(true)
             .domain(state.env.app_cookie_domain.clone())
             .path("/")
-            .expires(
-                tower_cookies::cookie::time::OffsetDateTime::now_utc()
-                    + tower_cookies::cookie::time::Duration::days(7),
-            )
-            .build(),
-    );
+            .expires(time::OffsetDateTime::now_utc() + time::Duration::days(7))
+            .build();
 
-    req.extensions_mut().insert(user);
+        if let Ok(value) = cookie.to_string().parse() {
+            response.headers_mut().append(SET_COOKIE, value);
+        }
+    }
 
-    Ok(next.run(req).await)
+    Ok(response)
 }
 
 mod get {

@@ -18,7 +18,6 @@ use sentry_tower::{NewSentryLayer, SentryHttpLayer};
 use sha2::Digest;
 use std::{borrow::Cow, sync::Arc, time::Instant};
 use tower::Layer;
-use tower_cookies::CookieManagerLayer;
 use tower_http::{
     catch_panic::CatchPanicLayer, cors::CorsLayer, normalize_path::NormalizePathLayer,
     timeout::RequestBodyTimeoutLayer,
@@ -598,7 +597,6 @@ async fn main() {
             .layer(RequestBodyTimeoutLayer::new(REQUEST_BODY_TIMEOUT))
             .layer(CorsLayer::permissive().allow_methods([Method::GET, Method::POST]))
             .layer(axum::middleware::from_fn(handle_request))
-            .layer(CookieManagerLayer::new())
             .route_layer(axum::middleware::from_fn(handle_postprocessing))
             .route_layer(SentryHttpLayer::new().enable_transaction())
             .route_layer(NewSentryLayer::<Request>::new_from_top())

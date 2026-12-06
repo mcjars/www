@@ -1,7 +1,8 @@
 use crate::routes::{ApiError, ApiErrorV3};
-use accept_header::Accept;
 use axum::response::IntoResponse;
-use std::{borrow::Cow, fmt::Display, str::FromStr};
+use headers_accept::Accept;
+use mediatype::{MediaType, names};
+use std::{borrow::Cow, fmt::Display};
 
 pub type ApiResponseResult = Result<ApiResponse, ApiResponse>;
 
@@ -12,9 +13,8 @@ tokio::task_local! {
 
 pub fn accept_from_headers(headers: &axum::http::HeaderMap) -> Option<Accept> {
     let header_value = headers.get(axum::http::header::ACCEPT)?;
-    let header_str = header_value.to_str().ok()?;
 
-    Accept::from_str(header_str).ok()
+    Accept::try_from(header_value).ok()
 }
 #[derive(Debug)]
 pub struct ApiResponse {
@@ -34,21 +34,24 @@ impl ApiResponse {
     }
 
     pub fn new_serialized(body: impl serde::Serialize) -> Self {
-        let accept_header = ACCEPT_HEADER.try_with(|h| h.clone()).ok().flatten();
+        const APPLICATION_JSON: MediaType = MediaType::new(names::APPLICATION, names::JSON);
+        const APPLICATION_MSGPACK: MediaType = MediaType::new(names::APPLICATION, names::MSGPACK);
+        const TEXT_XML: MediaType = MediaType::new(names::TEXT, names::XML);
+        const AVAILABLE_SERIALIZERS: &[MediaType] =
+            &[APPLICATION_JSON, APPLICATION_MSGPACK, TEXT_XML];
 
-        const AVAILABLE_SERIALIZERS: &[mime::Mime] = &[
-            mime::APPLICATION_JSON,
-            mime::APPLICATION_MSGPACK,
-            mime::TEXT_XML,
-        ];
-
-        let negotiated = accept_header
-            .as_ref()
-            .and_then(|accept| accept.negotiate(AVAILABLE_SERIALIZERS).ok())
-            .unwrap_or(mime::APPLICATION_JSON);
+        let negotiated = ACCEPT_HEADER
+            .try_with(|h| {
+                h.as_ref()
+                    .and_then(|accept| accept.negotiate(AVAILABLE_SERIALIZERS))
+            })
+            .ok()
+            .flatten()
+            .cloned()
+            .unwrap_or(APPLICATION_JSON);
 
         let (content_type, body) = match negotiated {
-            m if m.essence_str() == mime::APPLICATION_MSGPACK.essence_str() => {
+            m if m == APPLICATION_MSGPACK => {
                 let mut bytes = Vec::new();
                 let mut se = rmp_serde::Serializer::new(&mut bytes)
                     .with_struct_map()
@@ -70,7 +73,7 @@ impl ApiResponse {
                     )
                 }
             }
-            m if m.essence_str() == mime::TEXT_XML.essence_str() => {
+            m if m == TEXT_XML => {
                 let string = serde_xml_rs::to_string(&body).unwrap_or_else(|err| {
                     tracing::error!("failed to serialize response body to XML: {:?}", err);
                     "<error>serialization failed</error>".to_string()
@@ -128,6 +131,16 @@ impl ApiResponse {
     pub fn with_header(mut self, key: &'static str, value: &str) -> Self {
         if let Ok(header_value) = axum::http::HeaderValue::from_str(value) {
             self.headers.insert(key, header_value);
+        }
+
+        self
+    }
+
+    #[inline]
+    pub fn with_cookie(mut self, cookie: axum_extra::extract::cookie::Cookie<'_>) -> Self {
+        if let Ok(header_value) = axum::http::HeaderValue::from_str(&cookie.to_string()) {
+            self.headers
+                .append(axum::http::header::SET_COOKIE, header_value);
         }
 
         self
