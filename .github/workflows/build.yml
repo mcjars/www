@@ -107,7 +107,7 @@ jobs:
 
       - name: Install Sentry CLI
         run: |
-          npm install -g @sentry/cli
+          npm install -g @sentry/cli@3
 
       - name: Build release binary
         run: |
