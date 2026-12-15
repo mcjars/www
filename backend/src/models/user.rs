@@ -168,21 +168,25 @@ impl User {
         login: &str,
     ) -> Result<Option<Self>, anyhow::Error> {
         cache
-            .cached(&format!("user::{login}"), 3600, || async {
-                let data = sqlx::query(sqlx::AssertSqlSafe(format!(
-                    r#"
-                    SELECT {}
-                    FROM users
-                    WHERE lower(users.login) = lower($1)
-                    "#,
-                    Self::columns_sql(None, None)
-                )))
-                .bind(login)
-                .fetch_optional(database.read())
-                .await?;
+            .cached_some(
+                &format!("user::login::{}", login.to_lowercase()),
+                3600,
+                || async {
+                    let data = sqlx::query(sqlx::AssertSqlSafe(format!(
+                        r#"
+                        SELECT {}
+                        FROM users
+                        WHERE lower(users.login) = lower($1)
+                        "#,
+                        Self::columns_sql(None, None)
+                    )))
+                    .bind(login)
+                    .fetch_optional(database.read())
+                    .await?;
 
-                data.map(|row| Self::map(None, &row)).transpose()
-            })
+                    data.map(|row| Self::map(None, &row)).transpose()
+                },
+            )
             .await
     }
 

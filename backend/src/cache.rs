@@ -217,6 +217,55 @@ impl Cache {
         Fut: Future<Output = Result<T, FutErr>>,
         FutErr: Into<anyhow::Error> + Send + Sync + 'static,
     {
+        if let Some(value) = self.read_entry::<T>(key).await? {
+            return Ok(value);
+        }
+
+        let result = match fn_compute().await {
+            Ok(result) => result,
+            Err(err) => return Err(err.into()),
+        };
+        self.record_miss();
+
+        self.write_entry(key, ttl, &result).await?;
+
+        Ok(result)
+    }
+
+    #[tracing::instrument(
+        skip(self, fn_compute),
+        fields(cache.prefix = key_prefix(key), cache.outcome = tracing::field::Empty)
+    )]
+    pub async fn cached_some<T, F, Fut, FutErr>(
+        &self,
+        key: &str,
+        ttl: u64,
+        fn_compute: F,
+    ) -> Result<Option<T>, anyhow::Error>
+    where
+        T: Serialize + DeserializeOwned + Send,
+        F: FnOnce() -> Fut,
+        Fut: Future<Output = Result<Option<T>, FutErr>>,
+        FutErr: Into<anyhow::Error> + Send + Sync + 'static,
+    {
+        if let Some(value) = self.read_entry::<T>(key).await? {
+            return Ok(Some(value));
+        }
+
+        let result = match fn_compute().await {
+            Ok(result) => result,
+            Err(err) => return Err(err.into()),
+        };
+        self.record_miss();
+
+        if let Some(value) = &result {
+            self.write_entry(key, ttl, value).await?;
+        }
+
+        Ok(result)
+    }
+
+    async fn read_entry<T: DeserializeOwned>(&self, key: &str) -> Result<Option<T>, anyhow::Error> {
         let cached_value = match self.client.get::<Option<BulkString>>(key).await {
             Ok(cached_value) => {
                 self.mark_healthy();
@@ -232,43 +281,46 @@ impl Cache {
             }
         };
 
-        match cached_value.and_then(|v| rmp_serde::from_slice::<T>(&v).ok()) {
-            Some(value) => {
-                self.cache_hits
-                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                tracing::Span::current().record("cache.outcome", "hit");
+        let value = cached_value.and_then(|v| rmp_serde::from_slice::<T>(&v).ok());
+        if value.is_some() {
+            self.cache_hits
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            tracing::Span::current().record("cache.outcome", "hit");
+        }
 
-                Ok(value)
-            }
-            None => {
-                let result = match fn_compute().await {
-                    Ok(result) => result,
-                    Err(err) => return Err(err.into()),
-                };
-                self.cache_misses
-                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                tracing::Span::current().record("cache.outcome", "miss");
+        Ok(value)
+    }
 
-                let serialized = rmp_serde::to_vec(&result)?;
-                match self
-                    .client
-                    .set_with_options(
-                        key,
-                        BulkStringRef(&serialized),
-                        None,
-                        SetExpiration::Ex(ttl),
-                    )
-                    .await
-                {
-                    Ok(_) => self.mark_healthy(),
-                    Err(err) => {
-                        self.fail_open(&err);
-                    }
-                }
+    fn record_miss(&self) {
+        self.cache_misses
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        tracing::Span::current().record("cache.outcome", "miss");
+    }
 
-                Ok(result)
+    async fn write_entry<T: Serialize>(
+        &self,
+        key: &str,
+        ttl: u64,
+        value: &T,
+    ) -> Result<(), anyhow::Error> {
+        let serialized = rmp_serde::to_vec(value)?;
+        match self
+            .client
+            .set_with_options(
+                key,
+                BulkStringRef(&serialized),
+                None,
+                SetExpiration::Ex(ttl),
+            )
+            .await
+        {
+            Ok(_) => self.mark_healthy(),
+            Err(err) => {
+                self.fail_open(&err);
             }
         }
+
+        Ok(())
     }
 
     pub async fn ratelimit(
