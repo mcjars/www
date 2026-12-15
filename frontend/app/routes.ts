@@ -7,6 +7,7 @@ export default [
   route('ai', 'pages/ai.tsx'),
   route('job-status', 'pages/job-status.tsx'),
   route('organizations', 'pages/organizations.tsx'),
+  route('organizations/:id', 'pages/organization.tsx'),
   route('admin', 'pages/admin.tsx'),
   route(':type/config', 'pages/{type}/config.tsx'),
   route(':type/versions', 'pages/{type}/versions.tsx'),

@@ -298,7 +298,7 @@ impl Organization {
         organization_id: i32,
     ) -> Result<Option<Self>, anyhow::Error> {
         cache
-            .cached(&format!("organization::{organization_id}::user::{user_id}"), 60, || async {
+            .cached_some(&format!("organization::{organization_id}::user::{user_id}"), 60, || async {
                 let data = sqlx::query(sqlx::AssertSqlSafe(format!(
                     r#"
                     SELECT {}
@@ -308,7 +308,7 @@ impl Organization {
                     WHERE
                         (
                             organizations.owner_id = $1
-                            OR organization_subusers.user_id = $1
+                            OR (organization_subusers.user_id = $1 AND NOT organization_subusers.pending)
                             OR $2
                         )
                         AND organizations.id = $3

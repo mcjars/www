@@ -16,6 +16,7 @@ mod icon;
 mod stats;
 mod subusers;
 mod update_build_data;
+mod usage;
 
 pub type GetOrganization = axum::extract::Extension<Organization>;
 
@@ -273,6 +274,7 @@ pub fn router(state: &State) -> OpenApiRouter<State> {
         .routes(routes!(patch::route))
         .routes(routes!(delete::route))
         .nest("/stats", stats::router(state))
+        .nest("/usage", usage::router(state))
         .nest("/icon", icon::router(state))
         .nest("/api-keys", api_keys::router(state))
         .nest("/update-build-data", update_build_data::router(state))

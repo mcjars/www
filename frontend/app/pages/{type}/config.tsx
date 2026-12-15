@@ -699,7 +699,7 @@ export default function PageTypeConfig() {
                         onClick={() => compareInputRef.current?.click()}
                         disabled={isFormattingLocal}
                       >
-                        {isFormattingLocal ? <LoaderCircle size={14} className={'mr-2 animate-spin'} /> : null}
+                        {isFormattingLocal ? <LoaderCircle size={14} className={'animate-spin'} /> : null}
                         Compare Local
                       </Button>
                       {localCompare && (

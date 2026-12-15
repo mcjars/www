@@ -37,7 +37,7 @@ export default function WebhookRow({ webhook, types, updateWebhook, mutate }: We
       />
 
       <Dialog open={view === 'delete'} onOpenChange={(open) => !open && setView(undefined)}>
-        <DialogContent className={'md:min-w-[40rem]'}>
+        <DialogContent className={'md:min-w-160'}>
           <DialogTitle>Delete Webhook</DialogTitle>
 
           <p className={'text-sm text-gray-500'}>
@@ -89,7 +89,7 @@ export default function WebhookRow({ webhook, types, updateWebhook, mutate }: We
                   {webhook.organization.verified && ' ✓'}
                 </Badge>
               )}
-              {!webhook.enabled && <Badge className={'bg-red-500 hover:bg-red-400'}>disabled</Badge>}
+              {!webhook.enabled && <Badge className={'bg-red-500 hover:bg-red-400'}>Disabled</Badge>}
             </div>
 
             <span className={'font-mono text-xs text-muted-foreground truncate mt-1'} title={maskUrl(webhook.url)}>

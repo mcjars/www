@@ -63,7 +63,7 @@ export default function OrganizationTypesInput({ value, onChange, types, disable
             className={'h-7'}
             disabled={disabled || types.every((t) => value.includes(t))}
           >
-            <PlusIcon className={'w-4 h-4 mr-1'} />
+            <PlusIcon className={'w-4 h-4'} />
             Add Type
           </Button>
         </DropdownMenuTrigger>

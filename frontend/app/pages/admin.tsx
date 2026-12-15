@@ -2,6 +2,7 @@ import bytes from 'bytes';
 import {
   ActivityIcon,
   BuildingIcon,
+  ChevronRightIcon,
   DatabaseIcon,
   DownloadIcon,
   FileIcon,
@@ -18,7 +19,7 @@ import {
   ZapIcon,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, XAxis, YAxis } from 'recharts';
 import { useDebounceValue } from 'usehooks-ts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -32,8 +33,6 @@ import apiGetUserAdminRequests from '~/api/user/admin/requests.ts';
 import apiGetUserAdminStats from '~/api/user/admin/stats.ts';
 import { AdminWindow, NodeStatus, Paginated, SystemSnapshot } from '~/api/user/admin/types.ts';
 import apiGetUserAdminWebhooks, { Webhook } from '~/api/user/admin/webhooks.ts';
-import { Organization } from '~/api/user/organizations.ts';
-import OrganizationRow from '~/components/organization-row.tsx';
 import { Badge } from '~/components/ui/badge.tsx';
 import { Button } from '~/components/ui/button.tsx';
 import { Card } from '~/components/ui/card.tsx';
@@ -48,6 +47,8 @@ import {
 } from '~/components/ui/pagination.tsx';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select.tsx';
 import { Skeleton } from '~/components/ui/skeleton.tsx';
+import StatCard from '~/components/stat-card.tsx';
+import TopList from '~/components/top-list.tsx';
 import WebhookDialog from '~/components/webhook-dialog.tsx';
 import WebhookRow from '~/components/webhook-row.tsx';
 import { useAuth } from '~/hooks/use-auth.tsx';
@@ -102,38 +103,6 @@ const formatTime = (unix: number, window: AdminWindow) =>
     month: window === 'hour' ? undefined : 'short',
   });
 
-function StatCard({
-  icon: Icon,
-  label,
-  value,
-  hint,
-}: {
-  icon: typeof GaugeIcon;
-  label: string;
-  value: string | number | undefined;
-  hint?: string;
-}) {
-  return (
-    <Card className={'p-4 flex flex-row items-center justify-between'}>
-      <Icon className={'w-8 h-8 text-muted-foreground shrink-0'} />
-
-      <div className={'flex flex-col text-right items-end min-w-0'}>
-        <h1 className={'text-xl font-semibold truncate'}>
-          {value === undefined ? (
-            <Skeleton className={'w-20 h-7'} />
-          ) : typeof value === 'number' ? (
-            value.toLocaleString()
-          ) : (
-            value
-          )}
-        </h1>
-        <p className={'text-sm text-muted-foreground truncate'}>{label}</p>
-        {hint && <p className={'text-xs text-muted-foreground/70 truncate'}>{hint}</p>}
-      </div>
-    </Card>
-  );
-}
-
 function NodeStrip({ nodes }: { nodes: NodeStatus[] | undefined }) {
   if (!nodes?.length) return null;
 
@@ -151,7 +120,7 @@ function NodeStrip({ nodes }: { nodes: NodeStatus[] | undefined }) {
             title={node.error ?? undefined}
           >
             {node.node}
-            {node.local && ' (this node)'}
+            {node.local && ' (This Node)'}
             {node.latency !== null && !node.local && ` · ${node.latency}ms`}
           </Badge>
         ))}
@@ -230,38 +199,8 @@ function SystemCard({ system, title }: { system: SystemSnapshot; title: string }
   );
 }
 
-function TopList({ title, entries }: { title: string; entries: { label: string; value: string; sub?: string }[] }) {
-  return (
-    <Card className={'p-4'}>
-      <h2 className={'text-lg font-semibold mb-2'}>{title}</h2>
-
-      {!entries.length ? (
-        <p className={'text-sm text-muted-foreground'}>No data in this window.</p>
-      ) : (
-        <div className={'flex flex-col'}>
-          {entries.map((entry) => (
-            <div
-              key={entry.label}
-              className={'flex flex-row items-center justify-between py-1.5 border-b border-border last:border-0 gap-2'}
-            >
-              <span className={'text-sm truncate font-mono'} title={entry.label}>
-                {entry.label || '(none)'}
-              </span>
-              <span className={'text-sm shrink-0 text-right'}>
-                {entry.value}
-                {entry.sub && <span className={'text-xs text-muted-foreground ml-2'}>{entry.sub}</span>}
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
-    </Card>
-  );
-}
-
 export default function PageAdmin() {
   const [user, , isUserLoading] = useAuth();
-  const [currentOrganization, setCurrentOrganization] = useState<Organization | null>(null);
   const [creatingWebhook, setCreatingWebhook] = useState(false);
   const queryClient = useQueryClient();
 
@@ -380,22 +319,6 @@ export default function PageAdmin() {
     const pages = Math.max(1, Math.ceil(total / PER_PAGE));
     if (page > pages) setParam('page', pages === 1 ? null : pages);
   }, [section, organizations, webhooks, page, setParam]);
-
-  const organizationsKey = ['admin', 'organizations', page, debouncedSearch];
-  const mutateOrganizations = createMutator<Paginated<Organization>>(queryClient, organizationsKey);
-
-  const refetchOrganizations = () =>
-    void queryClient.invalidateQueries({ queryKey: ['admin', 'organizations'] });
-
-  const updateOrganization = (id: number) => (data: Partial<Organization>) =>
-    mutateOrganizations(
-      (current) =>
-        current && {
-          ...current,
-          data: current.data.map((entry) => (entry.id === id ? { ...entry, ...data } : entry)),
-        },
-      false,
-    );
 
   const mutateWebhooks = createMutator<Paginated<Webhook>>(queryClient, ['admin', 'webhooks', page, debouncedSearch]);
 
@@ -544,7 +467,7 @@ export default function PageAdmin() {
               })
             }
           >
-            <entry.icon size={16} className={'mr-1'} />
+            <entry.icon size={16} />
             {entry.label}
           </Button>
         ))}
@@ -586,7 +509,7 @@ export default function PageAdmin() {
                     className={node.alive ? 'bg-green-500 hover:bg-green-400' : 'bg-red-500 hover:bg-red-400'}
                   >
                     {node.name}
-                    {node.local && ' (this node)'}
+                    {node.local && ' (This Node)'}
                   </Badge>
                 ))}
               </div>
@@ -613,9 +536,9 @@ export default function PageAdmin() {
                   <div className={'flex flex-row items-center gap-2'}>
                     <ServerIcon className={'w-5 h-5 text-muted-foreground'} />
                     <h2 className={'text-lg font-semibold'}>{node.name}</h2>
-                    {node.local && <Badge variant={'secondary'}>this node</Badge>}
+                    {node.local && <Badge variant={'secondary'}>This Node</Badge>}
                     <Badge className={node.alive ? 'bg-green-500 hover:bg-green-400' : 'bg-red-500 hover:bg-red-400'}>
-                      {node.alive ? 'alive' : 'down'}
+                      {node.alive ? 'Alive' : 'Down'}
                     </Badge>
                   </div>
 
@@ -765,7 +688,7 @@ export default function PageAdmin() {
                             ? (entry.organizationName ?? `organization #${entry.organizationId}`)
                             : entry.ip}
                         </span>
-                        {entry.verified && <Badge className={'bg-blue-500 hover:bg-blue-400'}>verified</Badge>}
+                        {entry.verified && <Badge className={'bg-blue-500 hover:bg-blue-400'}>Verified</Badge>}
                       </div>
 
                       <div className={'flex flex-row items-center gap-4'}>
@@ -1067,16 +990,26 @@ export default function PageAdmin() {
           ) : (
             <>
               {organizations.data.map((organization) => (
-                <OrganizationRow
-                  key={organization.id}
-                  admin
-                  types={organizationTypes}
-                  mutate={refetchOrganizations}
-                  updateOrg={updateOrganization(organization.id)}
-                  organization={organization}
-                  currentOrganization={currentOrganization}
-                  setCurrentOrganization={setCurrentOrganization}
-                />
+                <Link key={organization.id} to={`/organizations/${organization.id}`} className={'group mb-2'}>
+                  <Card className={'p-3 flex flex-row items-center justify-between gap-2 group-hover:border-primary/60'}>
+                    <div className={'flex flex-row items-center gap-3 min-w-0'}>
+                      <img src={organization.icon ?? ''} alt={'Logo'} className={'h-10 w-10 rounded-lg shrink-0'} />
+                      <div className={'flex flex-col min-w-0'}>
+                        <span className={'font-semibold truncate flex flex-row items-center gap-2'}>
+                          {organization.name}
+                          {organization.verified && <Badge className={'bg-blue-500 hover:bg-blue-400'}>Verified</Badge>}
+                          {organization.public && <Badge variant={'secondary'}>Public</Badge>}
+                        </span>
+                        <span className={'text-xs text-muted-foreground truncate'}>
+                          #{organization.id} · @{organization.owner.login} · created{' '}
+                          {new Date(organization.created).toLocaleDateString()}
+                        </span>
+                      </div>
+                    </div>
+
+                    <ChevronRightIcon className={'w-5 h-5 text-muted-foreground shrink-0 group-hover:text-foreground'} />
+                  </Card>
+                </Link>
               ))}
 
               {renderPagination(organizations.total)}
@@ -1100,7 +1033,7 @@ export default function PageAdmin() {
                 {searchInput('Filter by label, URL or organization...')}
 
                 <Button onClick={() => setCreatingWebhook(true)}>
-                  <PlusIcon size={16} className={'mr-1'} />
+                  <PlusIcon size={16} />
                   Create
                 </Button>
               </div>

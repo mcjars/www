@@ -423,7 +423,7 @@ export default function PageTypeVersions() {
 
           <a href={typeData?.homepage} target={'_blank'} rel={'noreferrer'}>
             <Button variant={'outline'}>
-              <ExternalLinkIcon size={16} className={'mr-2'} />
+              <ExternalLinkIcon size={16} />
               Learn More
             </Button>
           </a>
@@ -486,21 +486,21 @@ export default function PageTypeVersions() {
       >
         {!filteredVersions ? (
           <>
-            <Skeleton className={'h-16 rounded-xl mb-2 mx-1 xl:min-w-[30rem]'} />
-            <Skeleton className={'h-16 rounded-xl mb-2 mx-1 xl:min-w-[30rem]'} />
-            <Skeleton className={'h-16 rounded-xl mb-2 mx-1 xl:min-w-[30rem]'} />
-            <Skeleton className={'h-16 rounded-xl mb-2 mx-1 xl:min-w-[30rem]'} />
-            <Skeleton className={'h-16 rounded-xl mb-2 mx-1 xl:min-w-[30rem]'} />
-            <Skeleton className={'h-16 rounded-xl mb-2 mx-1 xl:min-w-[30rem]'} />
-            <Skeleton className={'h-16 rounded-xl mb-2 mx-1 xl:min-w-[30rem]'} />
-            <Skeleton className={'h-16 rounded-xl mb-2 mx-1 xl:min-w-[30rem]'} />
+            <Skeleton className={'h-16 rounded-xl mb-2 mx-1 xl:min-w-120'} />
+            <Skeleton className={'h-16 rounded-xl mb-2 mx-1 xl:min-w-120'} />
+            <Skeleton className={'h-16 rounded-xl mb-2 mx-1 xl:min-w-120'} />
+            <Skeleton className={'h-16 rounded-xl mb-2 mx-1 xl:min-w-120'} />
+            <Skeleton className={'h-16 rounded-xl mb-2 mx-1 xl:min-w-120'} />
+            <Skeleton className={'h-16 rounded-xl mb-2 mx-1 xl:min-w-120'} />
+            <Skeleton className={'h-16 rounded-xl mb-2 mx-1 xl:min-w-120'} />
+            <Skeleton className={'h-16 rounded-xl mb-2 mx-1 xl:min-w-120'} />
           </>
         ) : (
           <>
             {filteredVersions.map((version) => (
               <Card
                 key={version.latest.versionId ?? version.latest.projectVersionId}
-                className={'mb-2 mx-1 p-3 pr-4 xl:min-w-[30rem]'}
+                className={'mb-2 mx-1 p-3 pr-4 xl:min-w-120'}
               >
                 <div className={'flex flex-row items-center justify-between'}>
                   <div className={'flex flex-row items-center'}>
@@ -544,7 +544,7 @@ export default function PageTypeVersions() {
                       onClick={() => setBrowse(version.latest.versionId ?? version.latest.projectVersionId)}
                       disabled={Boolean(browse)}
                     >
-                      <SearchIcon size={16} className={'mr-2'} />
+                      <SearchIcon size={16} />
                       Browse
                     </Button>
                   </div>
@@ -624,7 +624,7 @@ export default function PageTypeVersions() {
                             <Popover modal>
                               <PopoverTrigger>
                                 <Button variant={'outline'} className={'mr-2 hidden md:flex'}>
-                                  <ListIcon size={16} className={'mr-2'} />
+                                  <ListIcon size={16} />
                                   Changes
                                 </Button>
                               </PopoverTrigger>
@@ -679,7 +679,7 @@ export default function PageTypeVersions() {
                               {step.type === 'download' && (
                                 <a href={step.url} download>
                                   <Button className={'w-fit'} variant={'outline'}>
-                                    <DownloadIcon size={16} className={'mr-2'} />
+                                    <DownloadIcon size={16} />
                                     {step.file}
                                   </Button>
                                 </a>
