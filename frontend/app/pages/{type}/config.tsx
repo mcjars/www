@@ -594,7 +594,7 @@ export default function PageTypeConfig() {
                 <span className={'truncate'}>{selectedBuildLabel}</span>
               </div>
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent position={'popper'}>
               {buildOptions.map((build) => (
                 <SelectItem key={build.uuid} value={build.uuid}>
                   {build.versionId ?? build.projectVersionId ?? 'Unknown'} - {build.name || 'Unnamed Build'}

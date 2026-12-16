@@ -403,7 +403,7 @@ export default function PageTypeVersions() {
   return (
     <>
       <Alert className={'mb-2'} variant={typeData?.deprecated || typeData?.experimental ? 'destructive' : 'default'}>
-        <AlertDescription className={'flex flex-row items-center justify-between'}>
+        <AlertDescription className={'flex flex-row items-center justify-between text-inherit'}>
           <div className={'flex flex-row items-center'}>
             <img src={typeData?.icon} alt={'Logo'} className={'h-10 w-10 rounded-md mr-3'} />
             <div className={'flex flex-col justify-center'}>
@@ -433,8 +433,10 @@ export default function PageTypeVersions() {
       {(typeData?.experimental || typeData?.deprecated) && (
         <Alert className={'mb-2'} variant={'destructive'}>
           <AlertDescription>
-            Keep in mind, <span className={'font-semibold'}>{typeData?.name}</span> is{' '}
-            {typeData?.experimental ? 'experimental' : 'deprecated'} and may not work as expected. Take backups!
+            <p>
+              Keep in mind, <span className={'font-semibold'}>{typeData?.name}</span> is{' '}
+              {typeData?.experimental ? 'experimental' : 'deprecated'} and may not work as expected. Take backups!
+            </p>
           </AlertDescription>
         </Alert>
       )}
@@ -659,9 +661,7 @@ export default function PageTypeVersions() {
                               Install
                               <ChevronDown
                                 size={16}
-                                className={
-                                  'ml-2 transition-transform group-data-[state=open]/collapsible-build:rotate-180'
-                                }
+                                className={'transition-transform group-data-[state=open]/collapsible-build:rotate-180'}
                               />
                             </Button>
                           </CollapsibleTrigger>
@@ -702,6 +702,7 @@ export default function PageTypeVersions() {
 
                         <div className={'w-3/5 hidden md:flex flex-row items-center'}>
                           <Input
+                            className={'disabled:pointer-events-auto'}
                             value={
                               installScript === 'bash'
                                 ? `bash <(curl -s ${window.location.protocol}//${window.location.hostname}/install.sh) ${build.uuid}`

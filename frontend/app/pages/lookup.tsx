@@ -225,7 +225,7 @@ export default function PageLookup() {
                     </span>
                   </div>
                 </SelectTrigger>
-                <SelectContent>
+                <SelectContent position={'popper'}>
                   {configDropMatches.configs.map((config, index) => {
                     const configTypeData = Object.values(types ?? {})
                       .flat()

@@ -353,7 +353,7 @@ export function AppSidebar() {
               }}
             >
               <Button className={'w-full flex-row items-center justify-between'} variant={'secondary'}>
-                <LogInIcon size={24} />
+                <LogInIcon size={16} />
                 <span className={'ml-2'}>Login</span>
               </Button>
             </a>
