@@ -161,7 +161,7 @@ impl Version {
         cache
             .cached(
                 &format!("version_location::{type}::{id}"),
-                86400,
+                3600,
                 || async {
                     if id == "latest" || id == "latest-snapshot" {
                         if r#type.version_axis() == VersionAxis::Project {
