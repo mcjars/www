@@ -547,7 +547,7 @@ fn default_type_infos(env: &crate::env::Env) -> IndexMap<ServerType, ServerTypeI
                 experimental: false,
                 description: "NeoForge is a free, open-source, community-oriented modding API for Minecraft.".into(),
                 categories: vec!["modded".into()],
-                compatibility: vec!["forge".into(), "neoforge".into()],
+                compatibility: vec!["neoforge".into()],
                 builds: 0,
                 versions: ServerTypeVersions {
                     minecraft: 0,
@@ -585,7 +585,7 @@ fn default_type_infos(env: &crate::env::Env) -> IndexMap<ServerType, ServerTypeI
                 experimental: false,
                 description: "A Bukkit server implementation utilizing Mixins for modding support.".into(),
                 categories: vec!["modded".into(), "plugins".into()],
-                compatibility: vec!["fabric".into(), "spigot".into(), "forge".into(), "neoforge".into()],
+                compatibility: vec!["fabric".into(), "spigot".into(), "paper".into(), "forge".into(), "neoforge".into()],
                 builds: 0,
                 versions: ServerTypeVersions {
                     minecraft: 0,
@@ -731,8 +731,8 @@ fn default_type_infos(env: &crate::env::Env) -> IndexMap<ServerType, ServerTypeI
             ServerTypeInfo {
                 name: "DivineMC".into(),
                 icon: compact_str::format_compact!("{}/icons/divinemc.png", env.s3_url),
-                color: "#4B484B".into(),
-                homepage: "https://github.com/BX-Team/DivineMC".into(),
+                color: "#F3D9A4".into(),
+                homepage: "https://bxteam.org/downloads/divinemc".into(),
                 deprecated: false,
                 experimental: false,
                 description: "DivineMC is a multi-functional fork of Purpur, which focuses on the flexibility of your server and its optimization.".into(),

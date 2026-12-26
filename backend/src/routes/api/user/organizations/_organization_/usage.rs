@@ -574,7 +574,11 @@ mod tests {
             (1095, Bucket::Week),
             (1096, Bucket::Month),
         ] {
-            assert_eq!(Bucket::for_span(days * DAY).name(), expected.name(), "{days} days");
+            assert_eq!(
+                Bucket::for_span(days * DAY).name(),
+                expected.name(),
+                "{days} days"
+            );
         }
     }
 

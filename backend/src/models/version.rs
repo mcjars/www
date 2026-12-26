@@ -159,14 +159,11 @@ impl Version {
     ) -> Result<Option<(compact_str::CompactString, compact_str::CompactString)>, anyhow::Error>
     {
         cache
-            .cached(
-                &format!("version_location::{type}::{id}"),
-                3600,
-                || async {
-                    if id == "latest" || id == "latest-snapshot" {
-                        if r#type.version_axis() == VersionAxis::Project {
-                            let version_id = sqlx::query_scalar(
-                                r#"
+            .cached(&format!("version_location::{type}::{id}"), 3600, || async {
+                if id == "latest" || id == "latest-snapshot" {
+                    if r#type.version_axis() == VersionAxis::Project {
+                        let version_id = sqlx::query_scalar(
+                            r#"
                                 SELECT project_versions.id
                                 FROM project_versions
                                 INNER JOIN builds ON builds.project_version_id = project_versions.id
@@ -174,19 +171,19 @@ impl Version {
                                 ORDER BY builds.created DESC
                                 LIMIT 1
                                 "#,
-                            )
-                            .bind(r#type)
-                            .fetch_optional(database.read())
-                            .await?;
+                        )
+                        .bind(r#type)
+                        .fetch_optional(database.read())
+                        .await?;
 
-                            let Some(version_id) = version_id else {
-                                return Ok(None);
-                            };
+                        let Some(version_id) = version_id else {
+                            return Ok(None);
+                        };
 
-                            return Ok(Some(("project_version_id".into(), version_id)));
-                        } else {
-                            let version_id = sqlx::query_scalar(
-                                r#"
+                        return Ok(Some(("project_version_id".into(), version_id)));
+                    } else {
+                        let version_id = sqlx::query_scalar(
+                            r#"
                                 SELECT minecraft_versions.id
                                 FROM minecraft_versions
                                 INNER JOIN builds ON builds.version_id = minecraft_versions.id
@@ -194,37 +191,37 @@ impl Version {
                                 ORDER BY minecraft_versions.created DESC
                                 LIMIT 1
                                 "#,
-                            )
-                            .bind(r#type)
-                            .bind(if id == "latest-snapshot" {
-                                &[VersionType::Snapshot, VersionType::Release][..]
-                            } else {
-                                &[VersionType::Release][..]
-                            })
-                            .fetch_optional(database.read())
-                            .await?;
+                        )
+                        .bind(r#type)
+                        .bind(if id == "latest-snapshot" {
+                            &[VersionType::Snapshot, VersionType::Release][..]
+                        } else {
+                            &[VersionType::Release][..]
+                        })
+                        .fetch_optional(database.read())
+                        .await?;
 
-                            let Some(version_id) = version_id else {
-                                return Ok(None);
-                            };
+                        let Some(version_id) = version_id else {
+                            return Ok(None);
+                        };
 
-                            return Ok(Some(("version_id".into(), version_id)));
-                        }
+                        return Ok(Some(("version_id".into(), version_id)));
                     }
+                }
 
-                    let (minecraft, project) = tokio::join!(
-                        sqlx::query(
-                            r#"
+                let (minecraft, project) = tokio::join!(
+                    sqlx::query(
+                        r#"
                             SELECT 1
                             FROM minecraft_versions
                             WHERE id = $1
                             LIMIT 1
                             "#
-                        )
-                        .bind(id)
-                        .fetch_optional(database.read()),
-                        sqlx::query(
-                            r#"
+                    )
+                    .bind(id)
+                    .fetch_optional(database.read()),
+                    sqlx::query(
+                        r#"
                             SELECT 1
                             FROM project_versions
                             WHERE
@@ -232,21 +229,20 @@ impl Version {
                                 AND type = $2
                             LIMIT 1
                             "#
-                        )
-                        .bind(id)
-                        .bind(r#type)
-                        .fetch_optional(database.read()),
-                    );
+                    )
+                    .bind(id)
+                    .bind(r#type)
+                    .fetch_optional(database.read()),
+                );
 
-                    Ok::<_, anyhow::Error>(if project.map(|x| x.is_some()).unwrap_or_default() {
-                        Some(("project_version_id".into(), id.into()))
-                    } else if minecraft.map(|x| x.is_some()).unwrap_or_default() {
-                        Some(("version_id".into(), id.into()))
-                    } else {
-                        None
-                    })
-                },
-            )
+                Ok::<_, anyhow::Error>(if project.map(|x| x.is_some()).unwrap_or_default() {
+                    Some(("project_version_id".into(), id.into()))
+                } else if minecraft.map(|x| x.is_some()).unwrap_or_default() {
+                    Some(("version_id".into(), id.into()))
+                } else {
+                    None
+                })
+            })
             .await
     }
 
