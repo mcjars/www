@@ -224,6 +224,40 @@ fn deep_toml_is_rejected() {
 }
 
 #[test]
+fn deep_toml_dotted_keys_in_inline_tables_are_rejected() {
+    let doc = |segments: usize, depth: usize| {
+        let open = format!("{{{}=", vec!["a"; segments].join("."));
+        format!("v={}1{}\n", open.repeat(depth), "}".repeat(depth))
+    };
+
+    for (segments, depth) in [(79, 79), (70, 2)] {
+        let doc = doc(segments, depth);
+        assert!(format("a.toml", &doc).is_err());
+        assert!(parse("a.toml", &doc).is_err());
+    }
+
+    assert!(format("a.toml", &doc(70, 1)).is_ok());
+    assert!(parse("a.toml", &doc(70, 1)).is_ok());
+}
+
+#[test]
+fn deep_toml_behind_mismatched_brackets_is_rejected() {
+    let key = vec!["a"; 80].join(".");
+    let levels: String = (1..=46)
+        .map(|depth| {
+            let open = "[".repeat(81 - depth);
+            let close = "]".repeat(80 - depth);
+
+            format!("x={open}{{]}}{close},{key}={{")
+        })
+        .collect();
+    let doc = format!("v={{{levels}");
+
+    assert!(format("a.toml", &doc).is_err());
+    assert!(parse("a.toml", &doc).is_err());
+}
+
+#[test]
 fn node_count_limit_is_enforced() {
     let items = vec!["1"; 100_001].join(",");
     assert!(format("a.json5", &format!("[{items}]")).is_err());

@@ -36,9 +36,7 @@ impl ApiResponse {
     pub fn new_serialized(body: impl serde::Serialize) -> Self {
         const APPLICATION_JSON: MediaType = MediaType::new(names::APPLICATION, names::JSON);
         const APPLICATION_MSGPACK: MediaType = MediaType::new(names::APPLICATION, names::MSGPACK);
-        const TEXT_XML: MediaType = MediaType::new(names::TEXT, names::XML);
-        const AVAILABLE_SERIALIZERS: &[MediaType] =
-            &[APPLICATION_JSON, APPLICATION_MSGPACK, TEXT_XML];
+        const AVAILABLE_SERIALIZERS: &[MediaType] = &[APPLICATION_JSON, APPLICATION_MSGPACK];
 
         let negotiated = ACCEPT_HEADER
             .try_with(|h| {
@@ -72,17 +70,6 @@ impl ApiResponse {
                         axum::body::Body::from(bytes),
                     )
                 }
-            }
-            m if m == TEXT_XML => {
-                let string = serde_xml_rs::to_string(&body).unwrap_or_else(|err| {
-                    tracing::error!("failed to serialize response body to XML: {:?}", err);
-                    "<error>serialization failed</error>".to_string()
-                });
-
-                (
-                    axum::http::HeaderValue::from_static("text/xml"),
-                    axum::body::Body::from(string),
-                )
             }
             _ => {
                 let bytes = serde_json::to_vec(&body).unwrap_or_else(|err| {

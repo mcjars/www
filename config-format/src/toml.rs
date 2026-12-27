@@ -1,4 +1,106 @@
+use crate::budget::MAX_NODE_DEPTH;
 use std::collections::HashMap;
+use toml_parser::{
+    ErrorSink, ParseError, Source, Span,
+    decoder::Encoding,
+    parser::{EventReceiver, parse_document},
+};
+
+#[derive(Default)]
+struct DepthGuard {
+    depth: usize,
+    key: usize,
+    parents: Vec<usize>,
+    exceeded: bool,
+}
+
+impl DepthGuard {
+    fn header(&mut self) {
+        self.depth = 0;
+        self.key = 0;
+        self.parents.clear();
+    }
+
+    fn descend(&mut self, levels: usize) {
+        self.depth += self.key + levels;
+        self.key = 0;
+        self.exceeded |= self.depth > MAX_NODE_DEPTH;
+    }
+
+    fn open(&mut self, levels: usize) -> bool {
+        self.parents.push(self.depth);
+        self.descend(levels);
+
+        !self.exceeded
+    }
+
+    fn close(&mut self) {
+        self.depth = self.parents.pop().unwrap_or_default();
+        self.key = 0;
+    }
+}
+
+impl EventReceiver for DepthGuard {
+    fn std_table_open(&mut self, _span: Span, _error: &mut dyn ErrorSink) {
+        self.header();
+    }
+
+    fn std_table_close(&mut self, _span: Span, _error: &mut dyn ErrorSink) {
+        self.descend(0);
+    }
+
+    fn array_table_open(&mut self, _span: Span, _error: &mut dyn ErrorSink) {
+        self.header();
+    }
+
+    fn array_table_close(&mut self, _span: Span, _error: &mut dyn ErrorSink) {
+        self.descend(1);
+    }
+
+    fn inline_table_open(&mut self, _span: Span, _error: &mut dyn ErrorSink) -> bool {
+        self.open(0)
+    }
+
+    fn inline_table_close(&mut self, _span: Span, _error: &mut dyn ErrorSink) {
+        self.close();
+    }
+
+    fn array_open(&mut self, _span: Span, _error: &mut dyn ErrorSink) -> bool {
+        self.open(1)
+    }
+
+    fn array_close(&mut self, _span: Span, _error: &mut dyn ErrorSink) {
+        self.close();
+    }
+
+    fn simple_key(&mut self, _span: Span, _kind: Option<Encoding>, _error: &mut dyn ErrorSink) {
+        self.key += 1;
+        self.exceeded |= self.depth + self.key > MAX_NODE_DEPTH;
+    }
+
+    fn scalar(&mut self, _span: Span, _kind: Option<Encoding>, _error: &mut dyn ErrorSink) {
+        self.key = 0;
+    }
+}
+
+/// Runs before the tree is built, since even dropping a deep one overflows the stack.
+fn check_depth(content: &str) -> Result<(), anyhow::Error> {
+    let tokens = Source::new(content).lex().into_vec();
+    let mut guard = DepthGuard::default();
+    let mut error: Option<ParseError> = None;
+
+    parse_document(&tokens, &mut guard, &mut error);
+
+    if guard.exceeded {
+        return Err(anyhow::anyhow!("config is nested too deeply"));
+    }
+
+    if let Some(error) = error {
+        return Err(anyhow::anyhow!("invalid toml: {}", error.description()));
+    }
+
+    Ok(())
+}
 
 fn table_header(line: &str) -> Option<&str> {
     let inner = line.strip_prefix('[')?;
@@ -50,6 +152,8 @@ pub fn parse_lenient(content: &str) -> Result<serde_json::Value, anyhow::Error> 
         }
         cleaned.push('\n');
     }
+
+    check_depth(&cleaned)?;
 
     Ok(to_json(::toml::Value::Table(::toml::from_str(&cleaned)?)))
 }
