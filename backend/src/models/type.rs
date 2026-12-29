@@ -25,6 +25,37 @@ pub const V1_TYPES: [ServerType; 18] = [
     ServerType::Canvas,
 ];
 
+pub const V3_TYPES: [ServerType; 28] = [
+    ServerType::Vanilla,
+    ServerType::Paper,
+    ServerType::Pufferfish,
+    ServerType::Spigot,
+    ServerType::Folia,
+    ServerType::Purpur,
+    ServerType::Waterfall,
+    ServerType::Velocity,
+    ServerType::Fabric,
+    ServerType::Bungeecord,
+    ServerType::Quilt,
+    ServerType::Forge,
+    ServerType::Neoforge,
+    ServerType::Mohist,
+    ServerType::Arclight,
+    ServerType::Sponge,
+    ServerType::Leaves,
+    ServerType::Canvas,
+    ServerType::Aspaper,
+    ServerType::LegacyFabric,
+    ServerType::LoohpLimbo,
+    ServerType::Nanolimbo,
+    ServerType::Divinemc,
+    ServerType::Magma,
+    ServerType::Leaf,
+    ServerType::VelocityCtd,
+    ServerType::Youer,
+    ServerType::Pluto,
+];
+
 #[derive(ToSchema, Serialize, Deserialize, Clone)]
 pub struct ServerTypeVersions {
     pub minecraft: i64,
@@ -251,9 +282,11 @@ impl ServerType {
                         COUNT(DISTINCT version_id) AS versions_minecraft,
                         COUNT(DISTINCT project_version_id) AS versions_project
                     FROM builds
+                    WHERE builds.type = ANY($1)
                     GROUP BY type
                     "#,
                 )
+                .bind(&V3_TYPES[..])
                 .fetch_all(database.read())
                 .await?;
 

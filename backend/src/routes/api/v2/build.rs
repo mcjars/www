@@ -7,7 +7,7 @@ mod post {
             BaseModel,
             build::Build,
             config::Format,
-            r#type::ServerType,
+            r#type::{ServerType, V3_TYPES},
             version::{MinifiedVersion, Version, VersionType},
         },
         response::{ApiResponse, ApiResponseResult},
@@ -404,6 +404,7 @@ mod post {
                         where_clause.join(" AND "),
                     ))))
                     .bind(serde_json::to_value(data)?)
+                    .bind(&V3_TYPES[..])
                     .fetch_all(database.read())
                     .await?;
 

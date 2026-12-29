@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import type { Config } from '@react-router/dev/config';
 
 const STATIC_ROUTES = ['/', '/configs', '/lookup', '/ai'];
+const HIDDEN_TYPES = ['BEDROCK'];
 
 function getTypeIdentifiers(): string[] {
   try {
@@ -13,7 +14,7 @@ function getTypeIdentifiers(): string[] {
     const block = source.match(/export const types = \[([\s\S]*?)\]/);
     if (!block) return [];
 
-    return [...block[1].matchAll(/'([^']+)'/g)].map((match) => match[1]);
+    return [...block[1].matchAll(/'([^']+)'/g)].map((match) => match[1]).filter((type) => !HIDDEN_TYPES.includes(type));
   } catch {
     return [];
   }

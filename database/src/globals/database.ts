@@ -243,6 +243,13 @@ type Config = typeof configs[string]
 			format: 'PROPERTIES',
 			aliases: ['server.properties']
 		}
+	},
+	BEDROCK: {
+		'server.properties': {
+			type: 'BEDROCK',
+			format: 'PROPERTIES',
+			aliases: ['server.properties']
+		}
 	}
 }
 

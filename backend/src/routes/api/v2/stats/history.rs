@@ -3,7 +3,7 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 
 mod get {
     use crate::{
-        models::r#type::ServerType,
+        models::r#type::{ServerType, V3_TYPES},
         response::{ApiResponse, ApiResponseResult},
         routes::{ApiError, GetState},
     };
@@ -86,12 +86,14 @@ mod get {
                         WHERE
                             builds.created >= $1
                             AND builds.created < $2
+                            AND builds.type = ANY($3)
                         GROUP BY builds.type, day
                         ORDER BY builds DESC
                         "#,
                     )
                     .bind(start.to_sqlx())
                     .bind(next_month.to_sqlx())
+                    .bind(&V3_TYPES[..])
                     .fetch_all(state.database.read())
                     .await?;
 

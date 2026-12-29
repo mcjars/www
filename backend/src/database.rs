@@ -1,3 +1,4 @@
+use crate::models::r#type::V3_TYPES;
 use sqlx::{Row, postgres::PgPoolOptions};
 use std::sync::Arc;
 
@@ -95,8 +96,8 @@ impl Database {
                     tokio::time::sleep(std::time::Duration::from_mins(30)).await;
 
                     let (builds, build_hashes) = match tokio::try_join!(
-                        sqlx::query("SELECT COUNT(*) FROM builds").fetch_one(&writer),
-                        sqlx::query("SELECT COUNT(*) FROM build_hashes").fetch_one(&writer)
+                        sqlx::query("SELECT COUNT(*) FROM builds WHERE type = ANY($1)").bind(&V3_TYPES[..]).fetch_one(&writer),
+                        sqlx::query("SELECT COUNT(*) FROM build_hashes INNER JOIN builds ON builds.id = build_hashes.build_id WHERE builds.type = ANY($1)").bind(&V3_TYPES[..]).fetch_one(&writer)
                     ) {
                         Ok((b, h)) => (b, h),
                         Err(err) => {

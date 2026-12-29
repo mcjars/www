@@ -3,6 +3,7 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 
 mod get {
     use crate::{
+        models::r#type::V3_TYPES,
         response::{ApiResponse, ApiResponseResult},
         routes::GetState,
     };
@@ -54,6 +55,7 @@ mod get {
                     SELECT 
                         COUNT(*), SUM(DISTINCT jar_size), SUM(DISTINCT zip_size)
                     FROM builds
+                    WHERE builds.type = ANY($1)
                     UNION ALL
                     SELECT
                         value, pg_database_size(current_database()), 0
@@ -66,6 +68,7 @@ mod get {
                     WHERE key = 'requests'
                     "#,
                 )
+                .bind(&V3_TYPES[..])
                 .fetch_all(state.database.read())
                 .await?;
 

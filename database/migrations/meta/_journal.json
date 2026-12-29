@@ -379,6 +379,13 @@
       "when": 1798570348691,
       "tag": "0053_small_anthem",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1798571404913,
+      "tag": "0054_short_killer_shrike",
+      "breakpoints": true
     }
   ]
 }

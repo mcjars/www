@@ -1,5 +1,5 @@
 SET LOCAL lock_timeout = '3s';--> statement-breakpoint
-LOCK TABLE "builds", "build_artifacts" IN SHARE ROW EXCLUSIVE MODE;--> statement-breakpoint
+LOCK TABLE "configs", "builds", "build_artifacts" IN ACCESS EXCLUSIVE MODE;--> statement-breakpoint
 ALTER TABLE "build_artifacts" ALTER COLUMN "os" DROP DEFAULT;--> statement-breakpoint
 ALTER TABLE "build_artifacts" ALTER COLUMN "os" DROP NOT NULL;--> statement-breakpoint
 ALTER TABLE "build_artifacts" ALTER COLUMN "arch" DROP DEFAULT;--> statement-breakpoint

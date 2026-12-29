@@ -3,7 +3,7 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 
 mod get {
     use crate::{
-        models::r#type::ServerType,
+        models::r#type::{ServerType, V3_TYPES},
         response::{ApiResponse, ApiResponseResult},
         routes::GetState,
     };
@@ -35,10 +35,12 @@ mod get {
                     FROM builds
                     LEFT JOIN build_artifacts ON build_artifacts.build_id = builds.id AND build_artifacts.os IS NULL
                     LEFT JOIN minecraft_versions ON minecraft_versions.id = builds.version_id
+                    WHERE builds.type = ANY($1)
                     GROUP BY builds.type, effective_java
                     ORDER BY builds.type, effective_java
                     "#,
                 )
+                .bind(&V3_TYPES[..])
                 .fetch_all(state.database.read())
                 .await?;
 

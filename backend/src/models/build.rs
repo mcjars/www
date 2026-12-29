@@ -1,4 +1,8 @@
-use super::{BaseModel, r#type::ServerType, version::VersionType};
+use super::{
+    BaseModel,
+    r#type::{ServerType, V3_TYPES},
+    version::VersionType,
+};
 use crate::prelude::IteratorExtension;
 use serde::{Deserialize, Serialize};
 use sqlx::{Row, postgres::PgRow, prelude::Type};
@@ -226,7 +230,7 @@ impl Build {
     }
 
     /// Builds the query that resolves a build together with the latest build of its version, `source` is
-    /// everything after `FROM` and has to yield `builds` rows.
+    /// everything after `FROM` including a `WHERE`, `$2` has to be bound to [`V3_TYPES`].
     ///
     /// e.g. ``lookup_sql("builds WHERE builds.id = $1::int")``
     pub fn lookup_sql(source: &str) -> String {
@@ -235,6 +239,7 @@ impl Build {
             WITH spec_build AS (
                 SELECT {}
                 FROM {}
+                    AND builds.type = ANY($2)
                 ORDER BY builds.sort DESC, builds.id DESC
                 LIMIT 1
             ),
@@ -348,6 +353,7 @@ impl Build {
                 },
             )))
             .bind(identifier)
+            .bind(&V3_TYPES[..])
             .fetch_all(database.read())
             .await?;
 

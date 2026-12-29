@@ -48,7 +48,8 @@ export const types = [
 	'LEAF',
 	'VELOCITY_CTD',
 	'YOUER',
-	'PLUTO'
+	'PLUTO',
+	'BEDROCK'
 ] as const
 
 export const channels = [
@@ -187,7 +188,7 @@ export const webhooks = pgTable('webhooks', {
 
 	label: varchar('label', { length: 255 }),
 	url: varchar('url', { length: 255 }).notNull(),
-	types: jsonb('types').$type<ServerType[]>().default([...types]).notNull(),
+	types: jsonb('types').$type<ServerType[]>().default(types.filter((type) => type !== 'BEDROCK')).notNull(),
 	enabled: boolean('enabled').default(true).notNull(),
 	successful: integer('successful').default(0).notNull(),
 	failed: integer('failed').default(0).notNull()
@@ -252,6 +253,17 @@ export const minecraftVersions = pgTable('minecraft_versions', {
 	index('minecraftVersions_java_idx').on(minecraftVersions.java)
 ])
 
+export const bedrockVersions = pgTable('bedrock_versions', {
+	id: varchar('id', { length: 63 }).primaryKey().notNull(),
+
+	type: versionTypeEnum('type').notNull(),
+	protocol: integer('protocol'),
+
+	created: timestamp('created').notNull()
+}, (bedrockVersions) => [
+	index('bedrockVersions_type_idx').on(bedrockVersions.type)
+])
+
 export const projectVersions = pgTable('project_versions', {
 	id: varchar('id', { length: 63 }).notNull(),
 
@@ -264,6 +276,10 @@ export const projectVersions = pgTable('project_versions', {
 
 export const minecraftVersionsRelations = relations(minecraftVersions, ({ many }) => ({
 	builds: many(builds, { relationName: 'versions' })
+}))
+
+export const bedrockVersionsRelations = relations(bedrockVersions, ({ many }) => ({
+	builds: many(builds, { relationName: 'bedrock_versions' })
 }))
 
 export const projectVersionsRelations = relations(projectVersions, ({ many }) => ({
@@ -300,6 +316,7 @@ export const builds = pgTable('builds', {
 
 	versionId: varchar('version_id', { length: 63 }).references(() => minecraftVersions.id, { onDelete: 'cascade' }),
 	projectVersionId: varchar('project_version_id', { length: 63 }),
+	bedrockVersionId: varchar('bedrock_version_id', { length: 63 }).references(() => bedrockVersions.id, { onDelete: 'cascade' }),
 
 	type: typesEnum('type').notNull(),
 	rehash: boolean('rehash').default(false).notNull(),
@@ -336,6 +353,7 @@ export const builds = pgTable('builds', {
 	index('builds_version_type_sort_idx').on(builds.versionId, builds.type, builds.sort),
 	index('builds_project_version_type_sort_idx').on(builds.projectVersionId, builds.type, builds.sort),
 	index('builds_version_idx').on(builds.versionId),
+	index('builds_bedrock_version_idx').on(builds.bedrockVersionId).where(isNotNull(builds.bedrockVersionId)),
 	index('builds_changes_idx').on(builds.changes).where(sql`jsonb_array_length(changes) > 0 AND jsonb_array_length(changes) < 10`),
 
 	check('builds_arclight_variant_check', sql`${builds.type} <> 'ARCLIGHT' OR ${builds.variant} IS NOT NULL`),
