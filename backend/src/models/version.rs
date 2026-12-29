@@ -270,10 +270,11 @@ impl Version {
                                 COUNT(builds.id) AS builds,
                                 (ARRAY_AGG(builds.id ORDER BY builds.sort DESC, builds.id DESC))[1] AS latest,
                                 MIN(builds.created) AS created_oldest,
-                                MAX(builds.java) AS max_java,
+                                MAX((build_artifacts.runtime->>'version')::smallint) AS max_java,
                                 project_versions.id AS project_version_id
                             FROM project_versions
                             INNER JOIN builds ON builds.project_version_id = project_versions.id
+                            LEFT JOIN build_artifacts ON build_artifacts.build_id = builds.id AND build_artifacts.os IS NULL
                             WHERE builds.type = $1 AND project_versions.type = $1
                             GROUP BY project_versions.id
                         ) AS x

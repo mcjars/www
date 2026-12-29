@@ -1,33 +1,26 @@
 use super::{BaseModel, build::InstallationStep};
 use crate::prelude::IteratorExtension;
 use serde::{Deserialize, Serialize};
-use sqlx::{Row, postgres::PgRow, prelude::Type};
+use sqlx::{Row, postgres::PgRow};
 use std::collections::BTreeMap;
 use utoipa::ToSchema;
 
-#[derive(ToSchema, Serialize, Deserialize, Type, PartialEq, Eq, Clone, Copy)]
-#[serde(rename_all = "UPPERCASE")]
-#[schema(rename_all = "UPPERCASE")]
-#[sqlx(type_name = "artifact_kind", rename_all = "UPPERCASE")]
-pub enum ArtifactKind {
-    Jar,
-    Binary,
-    Archive,
-}
-
-#[derive(ToSchema, Serialize, Deserialize, PartialEq, Eq, Clone, Copy)]
-#[serde(rename_all = "lowercase")]
-#[schema(rename_all = "lowercase")]
-pub enum ArtifactRuntimeKind {
-    Java,
-    Native,
+#[derive(ToSchema, Serialize, Deserialize, Clone)]
+#[serde(tag = "type")]
+pub enum ArtifactRuntime {
+    #[serde(rename = "java")]
+    Java(#[schema(inline)] ArtifactRuntimeJava),
+    #[serde(rename = "native")]
+    Native(#[schema(inline)] ArtifactRuntimeNative),
 }
 
 #[derive(ToSchema, Serialize, Deserialize, Clone)]
-pub struct ArtifactRuntime {
-    pub kind: ArtifactRuntimeKind,
+pub struct ArtifactRuntimeJava {
+    pub version: Option<i16>,
+}
 
-    pub java: Option<i16>,
+#[derive(ToSchema, Serialize, Deserialize, Clone)]
+pub struct ArtifactRuntimeNative {
     pub min_glibc: Option<compact_str::CompactString>,
     pub required_libs: Option<Vec<compact_str::CompactString>>,
     pub needs_network: Option<bool>,
@@ -45,19 +38,16 @@ pub struct BuildArtifact {
     pub id: i32,
     pub build_id: i32,
 
-    pub os: compact_str::CompactString,
-    pub arch: compact_str::CompactString,
+    pub os: Option<compact_str::CompactString>,
+    pub arch: Option<compact_str::CompactString>,
     pub libc: Option<compact_str::CompactString>,
     pub cpu_level: Option<i16>,
 
-    pub kind: ArtifactKind,
-    pub url: compact_str::CompactString,
-    pub size: i64,
     pub redistributable: bool,
 
     pub installation: Vec<Vec<InstallationStep>>,
     pub launch: Option<ArtifactLaunch>,
-    pub runtime: Option<ArtifactRuntime>,
+    pub runtime: ArtifactRuntime,
 }
 
 impl BaseModel for BuildArtifact {
@@ -93,25 +83,11 @@ impl BaseModel for BuildArtifact {
                 compact_str::format_compact!("{}cpu_level", prefix.unwrap_or_default()),
             ),
             (
-                compact_str::format_compact!("{table}.kind"),
-                compact_str::format_compact!("{}kind", prefix.unwrap_or_default()),
-            ),
-            (
-                compact_str::format_compact!("{table}.url"),
-                compact_str::format_compact!("{}url", prefix.unwrap_or_default()),
-            ),
-            (
-                compact_str::format_compact!("{table}.size"),
-                compact_str::format_compact!("{}size", prefix.unwrap_or_default()),
-            ),
-            (
                 compact_str::format_compact!("{table}.redistributable"),
                 compact_str::format_compact!("{}redistributable", prefix.unwrap_or_default()),
             ),
             (
-                compact_str::format_compact!(
-                    "COALESCE({table}.installation, (SELECT builds.installation FROM builds WHERE builds.id = {table}.build_id))"
-                ),
+                compact_str::format_compact!("{table}.installation"),
                 compact_str::format_compact!("{}installation", prefix.unwrap_or_default()),
             ),
             (
@@ -135,9 +111,6 @@ impl BaseModel for BuildArtifact {
             arch: row.try_get(compact_str::format_compact!("{prefix}arch").as_str())?,
             libc: row.try_get(compact_str::format_compact!("{prefix}libc").as_str())?,
             cpu_level: row.try_get(compact_str::format_compact!("{prefix}cpu_level").as_str())?,
-            kind: row.try_get(compact_str::format_compact!("{prefix}kind").as_str())?,
-            url: row.try_get(compact_str::format_compact!("{prefix}url").as_str())?,
-            size: row.try_get(compact_str::format_compact!("{prefix}size").as_str())?,
             redistributable: row
                 .try_get(compact_str::format_compact!("{prefix}redistributable").as_str())?,
             installation: serde_json::from_value(
@@ -149,12 +122,9 @@ impl BaseModel for BuildArtifact {
                 )?
                 .map(serde_json::from_value)
                 .transpose()?,
-            runtime: row
-                .try_get::<Option<serde_json::Value>, _>(
-                    compact_str::format_compact!("{prefix}runtime").as_str(),
-                )?
-                .map(serde_json::from_value)
-                .transpose()?,
+            runtime: serde_json::from_value(
+                row.try_get(compact_str::format_compact!("{prefix}runtime").as_str())?,
+            )?,
         })
     }
 }

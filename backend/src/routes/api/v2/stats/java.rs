@@ -30,9 +30,10 @@ mod get {
                     r#"
                     SELECT
                         builds.type,
-                        COALESCE(builds.java, minecraft_versions.java, 21)::smallint AS effective_java,
+                        COALESCE((build_artifacts.runtime->>'version')::smallint, minecraft_versions.java, 21)::smallint AS effective_java,
                         COUNT(*) AS builds
                     FROM builds
+                    LEFT JOIN build_artifacts ON build_artifacts.build_id = builds.id AND build_artifacts.os IS NULL
                     LEFT JOIN minecraft_versions ON minecraft_versions.id = builds.version_id
                     GROUP BY builds.type, effective_java
                     ORDER BY builds.type, effective_java

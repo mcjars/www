@@ -34,28 +34,28 @@ impl Display for Format {
     }
 }
 
-pub const V3_CONFIG_FAMILIES: [&str; 21] = [
-    "arclight",
-    "bungeecord",
-    "canvas",
-    "divinemc",
-    "forge",
-    "leaf",
-    "leaves",
-    "magma",
-    "mohist",
-    "nanolimbo",
-    "neoforge",
-    "paper",
-    "pluto",
-    "pufferfish",
-    "purpur",
-    "spigot",
-    "sponge",
-    "vanilla",
-    "velocity",
-    "waterfall",
-    "youer",
+pub const V3_CONFIG_TYPES: [ServerType; 21] = [
+    ServerType::Arclight,
+    ServerType::Bungeecord,
+    ServerType::Canvas,
+    ServerType::Divinemc,
+    ServerType::Forge,
+    ServerType::Leaf,
+    ServerType::Leaves,
+    ServerType::Magma,
+    ServerType::Mohist,
+    ServerType::Nanolimbo,
+    ServerType::Neoforge,
+    ServerType::Paper,
+    ServerType::Pluto,
+    ServerType::Pufferfish,
+    ServerType::Purpur,
+    ServerType::Spigot,
+    ServerType::Sponge,
+    ServerType::Vanilla,
+    ServerType::Velocity,
+    ServerType::Waterfall,
+    ServerType::Youer,
 ];
 
 #[derive(ToSchema, Serialize, Deserialize, Clone)]
@@ -109,10 +109,10 @@ impl ConfigStats {
                     FROM configs c
                     LEFT JOIN build_data bd ON bd.config_id = c.id
                     LEFT JOIN value_counts cv ON cv.config_id = c.id
-                    WHERE c.family = ANY($1)
+                    WHERE c.type = ANY($1)
                     "#,
                 )
-                .bind(&V3_CONFIG_FAMILIES[..])
+                .bind(&V3_CONFIG_TYPES[..])
                 .fetch_all(database.read())
                 .await?;
 

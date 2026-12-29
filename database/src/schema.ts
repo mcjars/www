@@ -59,12 +59,6 @@ export const channels = [
 	'EXPERIMENTAL'
 ] as const
 
-export const artifactKinds = [
-	'JAR',
-	'BINARY',
-	'ARCHIVE'
-] as const
-
 export const formats = [
 	'YAML',
 	'CONF',
@@ -77,13 +71,11 @@ export const typesEnum = pgEnum('server_type', types),
 	versionTypeEnum = pgEnum('version_type', ['RELEASE', 'SNAPSHOT']),
 	formatsEnum = pgEnum('format', formats),
 	channelsEnum = pgEnum('build_channel', channels),
-	artifactKindsEnum = pgEnum('artifact_kind', artifactKinds),
 	methodEnum = pgEnum('method', ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'])
 
 export type ServerType = typeof types[number]
 export type Format = typeof formats[number]
 export type Channel = typeof channels[number]
-export type ArtifactKind = typeof artifactKinds[number]
 export type Method = typeof methodEnum['enumValues'][number]
 
 export type InstallStep = {
@@ -106,9 +98,12 @@ export type InstallStep = {
 }
 
 export type ArtifactRuntime = {
-	kind: 'java' | 'native'
+	type: 'java'
 
-	java?: number
+	version: number | null
+} | {
+	type: 'native'
+
 	min_glibc?: string
 	required_libs?: string[]
 	needs_network?: boolean
@@ -286,7 +281,6 @@ export const builds = pgTable('builds', {
 	type: typesEnum('type').notNull(),
 	rehash: boolean('rehash').default(false).notNull(),
 	reconfig: boolean('reconfig').default(false).notNull(),
-	experimental: boolean('experimental').default(false).notNull(),
 	channel: channelsEnum('channel').notNull(),
 	retracted: boolean('retracted').default(false).notNull(),
 
@@ -294,7 +288,6 @@ export const builds = pgTable('builds', {
 	variant: varchar('variant', { length: 31 }),
 	commit: varchar('commit', { length: 255 }),
 	buildNumber: integer('build_number').notNull(),
-	java: smallint('java'),
 	jarUrl: varchar('jar_url', { length: 255 }),
 	jarSize: integer('jar_size'),
 	jarLocation: varchar('jar_location', { length: 51 }),
@@ -302,14 +295,12 @@ export const builds = pgTable('builds', {
 	zipSize: integer('zip_size'),
 
 	metadata: jsonb('metadata').notNull(),
-	installation: jsonb('installation').$type<InstallStep[][]>().notNull(),
 	changes: jsonb('changes').$type<string[]>().notNull(),
 	created: timestamp('created')
 }, (builds) => [
 	uniqueIndex('builds_uuid_idx').on(builds.uuid),
 
 	index('builds_type_idx').on(builds.type),
-	index('builds_experimental_idx').on(builds.experimental),
 	index('builds_name_idx').on(builds.name),
 	index('builds_build_number_idx').on(builds.buildNumber),
 	index('builds_jar_url_idx').on(builds.jarUrl).where(isNotNull(builds.jarUrl)),
@@ -324,7 +315,6 @@ export const builds = pgTable('builds', {
 	index('builds_version_idx').on(builds.versionId),
 	index('builds_changes_idx').on(builds.changes).where(sql`jsonb_array_length(changes) > 0 AND jsonb_array_length(changes) < 10`),
 
-	check('builds_channel_experimental_check', sql`${builds.experimental} = (${builds.channel} NOT IN ('STABLE', 'RECOMMENDED'))`),
 	check('builds_arclight_variant_check', sql`${builds.type} <> 'ARCLIGHT' OR ${builds.variant} IS NOT NULL`),
 
 	foreignKey({
@@ -355,21 +345,20 @@ export const buildArtifacts = pgTable('build_artifacts', {
 	id: serial('id').primaryKey().notNull(),
 	buildId: integer('build_id').notNull().references(() => builds.id, { onDelete: 'cascade' }),
 
-	os: varchar('os', { length: 15 }).default('ANY').notNull(),
-	arch: varchar('arch', { length: 15 }).default('ANY').notNull(),
+	os: varchar('os', { length: 15 }),
+	arch: varchar('arch', { length: 15 }),
 	libc: varchar('libc', { length: 15 }),
 	cpuLevel: smallint('cpu_level'),
 
-	kind: artifactKindsEnum('kind').notNull(),
-	url: varchar('url', { length: 255 }).notNull(),
-	size: bigint('size', { mode: 'number' }).notNull(),
 	redistributable: boolean('redistributable').default(true).notNull(),
 
-	installation: jsonb('installation').$type<InstallStep[][]>(),
+	installation: jsonb('installation').$type<InstallStep[][]>().notNull(),
 	launch: jsonb('launch').$type<ArtifactLaunch>(),
-	runtime: jsonb('runtime').$type<ArtifactRuntime>()
+	runtime: jsonb('runtime').$type<ArtifactRuntime>().notNull()
 }, (buildArtifacts) => [
-	unique('buildArtifacts_build_platform_idx').on(buildArtifacts.buildId, buildArtifacts.os, buildArtifacts.arch, buildArtifacts.libc, buildArtifacts.cpuLevel).nullsNotDistinct()
+	unique('buildArtifacts_build_platform_idx').on(buildArtifacts.buildId, buildArtifacts.os, buildArtifacts.arch, buildArtifacts.libc, buildArtifacts.cpuLevel).nullsNotDistinct(),
+
+	check('build_artifacts_platform_check', sql`(${buildArtifacts.os} IS NULL) = (${buildArtifacts.arch} IS NULL) AND (${buildArtifacts.os} IS NOT NULL OR (${buildArtifacts.libc} IS NULL AND ${buildArtifacts.cpuLevel} IS NULL))`)
 ])
 
 export const buildArtifactsRelations = relations(buildArtifacts, ({ one, many }) => ({
@@ -422,13 +411,12 @@ export const configs = pgTable('configs', {
 	id: serial('id').primaryKey().notNull(),
 	uuid: uuid('uuid').notNull().default(sql`gen_random_uuid()`),
 
-	family: varchar('family', { length: 31 }).notNull(),
 	location: varchar('location', { length: 51 }).notNull(),
 	type: typesEnum('type').notNull(),
 	format: formatsEnum('format').notNull()
 }, (configs) => [
 	uniqueIndex('configs_uuid_idx').on(configs.uuid),
-	uniqueIndex('configs_family_location_idx').on(configs.family, configs.location),
+	uniqueIndex('configs_type_location_idx').on(configs.type, configs.location),
 
 	index('configs_type_idx').on(configs.type),
 	index('configs_format_idx').on(configs.format)

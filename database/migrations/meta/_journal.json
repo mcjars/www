@@ -365,6 +365,13 @@
       "when": 1794822170221,
       "tag": "0051_v4_tighten",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1798568438568,
+      "tag": "0052_early_mathemanic",
+      "breakpoints": true
     }
   ]
 }

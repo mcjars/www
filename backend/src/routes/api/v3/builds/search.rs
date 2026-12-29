@@ -239,8 +239,10 @@ mod post {
                         data.push(serde_json::to_value(name)?);
                     }
                     if let Some(experimental) = search.experimental {
-                        where_clause
-                            .push(format!("builds.experimental = ($1->>{})::bool", data.len()));
+                        where_clause.push(format!(
+                            "(builds.channel NOT IN ('STABLE', 'RECOMMENDED')) = ($1->>{})::bool",
+                            data.len()
+                        ));
                         data.push(serde_json::to_value(experimental)?);
                     }
                     if let Some(hash) = &search.hash

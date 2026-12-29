@@ -124,7 +124,7 @@ impl BaseModel for Build {
                 compact_str::format_compact!("{}type", prefix.unwrap_or_default()),
             ),
             (
-                compact_str::format_compact!("{table}.experimental"),
+                compact_str::format_compact!("({table}.channel NOT IN ('STABLE', 'RECOMMENDED'))"),
                 compact_str::format_compact!("{}experimental", prefix.unwrap_or_default()),
             ),
             (
@@ -137,7 +137,7 @@ impl BaseModel for Build {
             ),
             (
                 compact_str::format_compact!(
-                    "NULLIF({table}.java, (SELECT minecraft_versions.java FROM minecraft_versions WHERE minecraft_versions.id = {table}.version_id))"
+                    "NULLIF((SELECT (build_artifacts.runtime->>'version')::smallint FROM build_artifacts WHERE build_artifacts.build_id = {table}.id AND build_artifacts.os IS NULL), (SELECT minecraft_versions.java FROM minecraft_versions WHERE minecraft_versions.id = {table}.version_id))"
                 ),
                 compact_str::format_compact!("{}java", prefix.unwrap_or_default()),
             ),
@@ -158,7 +158,9 @@ impl BaseModel for Build {
                 compact_str::format_compact!("{}zip_size", prefix.unwrap_or_default()),
             ),
             (
-                compact_str::format_compact!("{table}.installation"),
+                compact_str::format_compact!(
+                    "(SELECT build_artifacts.installation FROM build_artifacts WHERE build_artifacts.build_id = {table}.id AND build_artifacts.os IS NULL)"
+                ),
                 compact_str::format_compact!("{}installation", prefix.unwrap_or_default()),
             ),
             (
@@ -238,7 +240,7 @@ impl Build {
             ),
 
             filtered_builds AS (
-                SELECT {}, b.sort
+                SELECT b.id, b.sort, b.created
                 FROM builds b
                 INNER JOIN spec_build sb ON
                     sb.id = b.id
@@ -282,21 +284,22 @@ impl Build {
                 mv.java AS version_java,
                 mv.created AS version_created
             FROM (
-                SELECT *
+                SELECT
+                    {},
+                    (SELECT count FROM build_count) AS build_count,
+                    fb.version2_created
                 FROM (
-                    SELECT
-                        {},
-                        (SELECT count FROM build_count) AS build_count,
-                        min(b.created) OVER () AS version2_created
-                    FROM filtered_builds b
-                    ORDER BY b.sort DESC, b.id DESC
-                ) LIMIT 1
+                    SELECT id, min(created) OVER () AS version2_created
+                    FROM filtered_builds
+                    ORDER BY sort DESC, id DESC
+                    LIMIT 1
+                ) fb
+                INNER JOIN builds b ON b.id = fb.id
             ) x
             LEFT JOIN minecraft_versions mv ON mv.id = x.version_id
             "#,
             Self::columns_sql(None, None),
             source,
-            Self::columns_sql(None, Some("b")),
             Self::columns_sql(None, Some("b"))
         )
     }
@@ -429,12 +432,12 @@ impl Build {
                     FROM config_values
                     INNER JOIN build_configs ON build_configs.config_value_id = config_values.id
                     INNER JOIN configs ON configs.id = config_values.config_id
-                    WHERE build_configs.build_id = $1 AND configs.family = ANY($2)
+                    WHERE build_configs.build_id = $1 AND configs.type = ANY($2)
                     ORDER BY configs.id ASC
                     "#,
                 )
                 .bind(self.id)
-                .bind(&super::config::V3_CONFIG_FAMILIES[..])
+                .bind(&super::config::V3_CONFIG_TYPES[..])
                 .fetch_all(database.read())
                 .await?;
 

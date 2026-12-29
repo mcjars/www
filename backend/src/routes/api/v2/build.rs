@@ -318,8 +318,10 @@ mod post {
                         data.push(serde_json::to_value(build_number)?);
                     }
                     if let Some(experimental) = search.experimental {
-                        where_clause
-                            .push(format!("builds.experimental = ($1->>{})::bool", data.len()));
+                        where_clause.push(format!(
+                            "(builds.channel NOT IN ('STABLE', 'RECOMMENDED')) = ($1->>{})::bool",
+                            data.len()
+                        ));
                         data.push(serde_json::to_value(experimental)?);
                     }
                     if let Some(jar_url) = &search.jar_url {
@@ -422,12 +424,12 @@ mod post {
                 FROM config_values
                 INNER JOIN build_configs ON build_configs.config_value_id = config_values.id
                 INNER JOIN configs ON configs.id = config_values.config_id
-                WHERE build_configs.build_id = $1 AND configs.family = ANY($2)
+                WHERE build_configs.build_id = $1 AND configs.type = ANY($2)
                 ORDER BY configs.id ASC
                 "#,
                     )
                     .bind(query[0].try_get::<i32, _>("id")?)
-                    .bind(&crate::models::config::V3_CONFIG_FAMILIES[..])
+                    .bind(&crate::models::config::V3_CONFIG_TYPES[..])
                     .fetch_all(database.read())
                     .await?
                     {

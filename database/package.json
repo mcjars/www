@@ -13,8 +13,7 @@
     "lint": "tsc",
     "dev": "pnpm build && cd lib && NODE_ENV=development node --enable-source-maps index && cd ..",
     "migrate:clickhouse": "pnpm build && cd lib && NODE_ENV=development node --enable-source-maps index migrate-clickhouse && cd ..",
-    "migrate:postgres": "drizzle-kit migrate",
-    "backfill:v4": "pnpm build && cd lib && NODE_ENV=development node --enable-source-maps index backfill-v4 && cd .."
+    "migrate:postgres": "drizzle-kit migrate"
   },
   "keywords": [],
   "author": "MCJars",
