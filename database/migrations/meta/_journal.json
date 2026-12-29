@@ -372,6 +372,13 @@
       "when": 1798568438568,
       "tag": "0052_early_mathemanic",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1798570348691,
+      "tag": "0053_small_anthem",
+      "breakpoints": true
     }
   ]
 }

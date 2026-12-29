@@ -67,15 +67,38 @@ export const formats = [
 	'JSON5'
 ] as const
 
+export const artifactOs = [
+	'LINUX',
+	'WINDOWS',
+	'MACOS',
+	'ANDROID'
+] as const
+
+export const artifactArchs = [
+	'AMD64',
+	'ARM64'
+] as const
+
+export const artifactLibcs = [
+	'GLIBC',
+	'MUSL'
+] as const
+
 export const typesEnum = pgEnum('server_type', types),
 	versionTypeEnum = pgEnum('version_type', ['RELEASE', 'SNAPSHOT']),
 	formatsEnum = pgEnum('format', formats),
 	channelsEnum = pgEnum('build_channel', channels),
+	artifactOsEnum = pgEnum('artifact_os', artifactOs),
+	artifactArchsEnum = pgEnum('artifact_arch', artifactArchs),
+	artifactLibcsEnum = pgEnum('artifact_libc', artifactLibcs),
 	methodEnum = pgEnum('method', ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'])
 
 export type ServerType = typeof types[number]
 export type Format = typeof formats[number]
 export type Channel = typeof channels[number]
+export type ArtifactOs = typeof artifactOs[number]
+export type ArtifactArch = typeof artifactArchs[number]
+export type ArtifactLibc = typeof artifactLibcs[number]
 export type Method = typeof methodEnum['enumValues'][number]
 
 export type InstallStep = {
@@ -345,9 +368,9 @@ export const buildArtifacts = pgTable('build_artifacts', {
 	id: serial('id').primaryKey().notNull(),
 	buildId: integer('build_id').notNull().references(() => builds.id, { onDelete: 'cascade' }),
 
-	os: varchar('os', { length: 15 }),
-	arch: varchar('arch', { length: 15 }),
-	libc: varchar('libc', { length: 15 }),
+	os: artifactOsEnum('os'),
+	arch: artifactArchsEnum('arch'),
+	libc: artifactLibcsEnum('libc'),
 	cpuLevel: smallint('cpu_level'),
 
 	redistributable: boolean('redistributable').default(true).notNull(),
@@ -358,7 +381,7 @@ export const buildArtifacts = pgTable('build_artifacts', {
 }, (buildArtifacts) => [
 	unique('buildArtifacts_build_platform_idx').on(buildArtifacts.buildId, buildArtifacts.os, buildArtifacts.arch, buildArtifacts.libc, buildArtifacts.cpuLevel).nullsNotDistinct(),
 
-	check('build_artifacts_platform_check', sql`(${buildArtifacts.os} IS NULL) = (${buildArtifacts.arch} IS NULL) AND (${buildArtifacts.os} IS NOT NULL OR (${buildArtifacts.libc} IS NULL AND ${buildArtifacts.cpuLevel} IS NULL))`)
+	check('build_artifacts_platform_check', sql`(${buildArtifacts.os} IS NULL) = (${buildArtifacts.arch} IS NULL) AND (${buildArtifacts.libc} IS NULL OR ${buildArtifacts.os} IS NOT DISTINCT FROM 'LINUX') AND (${buildArtifacts.cpuLevel} IS NULL OR (${buildArtifacts.arch} IS NOT DISTINCT FROM 'AMD64' AND ${buildArtifacts.cpuLevel} BETWEEN 2 AND 4))`)
 ])
 
 export const buildArtifactsRelations = relations(buildArtifacts, ({ one, many }) => ({

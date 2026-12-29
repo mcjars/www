@@ -1,9 +1,46 @@
 use super::{BaseModel, build::InstallationStep};
 use crate::prelude::IteratorExtension;
 use serde::{Deserialize, Serialize};
-use sqlx::{Row, postgres::PgRow};
+use sqlx::{Row, postgres::PgRow, prelude::Type};
 use std::collections::BTreeMap;
 use utoipa::ToSchema;
+
+#[derive(ToSchema, Serialize, Deserialize, Type, PartialEq, Eq, Clone, Copy)]
+#[serde(rename_all = "UPPERCASE")]
+#[schema(rename_all = "UPPERCASE")]
+#[sqlx(type_name = "artifact_os", rename_all = "UPPERCASE")]
+pub enum ArtifactOs {
+    Linux,
+    Windows,
+    Macos,
+    Android,
+}
+
+#[derive(ToSchema, Serialize, Deserialize, Type, PartialEq, Eq, Clone, Copy)]
+#[serde(rename_all = "UPPERCASE")]
+#[schema(rename_all = "UPPERCASE")]
+#[sqlx(type_name = "artifact_arch", rename_all = "UPPERCASE")]
+pub enum ArtifactArch {
+    Amd64,
+    Arm64,
+}
+
+#[derive(ToSchema, Serialize, Deserialize, Type, PartialEq, Eq, Clone, Copy)]
+#[serde(rename_all = "UPPERCASE")]
+#[schema(rename_all = "UPPERCASE")]
+#[sqlx(type_name = "artifact_libc", rename_all = "UPPERCASE")]
+pub enum ArtifactLibc {
+    Glibc,
+    Musl,
+}
+
+#[derive(ToSchema, Serialize, Deserialize, Clone)]
+pub struct ArtifactPlatform {
+    pub os: ArtifactOs,
+    pub arch: ArtifactArch,
+    pub libc: Option<ArtifactLibc>,
+    pub cpu_level: Option<i16>,
+}
 
 #[derive(ToSchema, Serialize, Deserialize, Clone)]
 #[serde(tag = "type")]
@@ -38,11 +75,7 @@ pub struct BuildArtifact {
     pub id: i32,
     pub build_id: i32,
 
-    pub os: Option<compact_str::CompactString>,
-    pub arch: Option<compact_str::CompactString>,
-    pub libc: Option<compact_str::CompactString>,
-    pub cpu_level: Option<i16>,
-
+    pub platform: Option<ArtifactPlatform>,
     pub redistributable: bool,
 
     pub installation: Vec<Vec<InstallationStep>>,
@@ -107,10 +140,16 @@ impl BaseModel for BuildArtifact {
         Ok(Self {
             id: row.try_get(compact_str::format_compact!("{prefix}id").as_str())?,
             build_id: row.try_get(compact_str::format_compact!("{prefix}build_id").as_str())?,
-            os: row.try_get(compact_str::format_compact!("{prefix}os").as_str())?,
-            arch: row.try_get(compact_str::format_compact!("{prefix}arch").as_str())?,
-            libc: row.try_get(compact_str::format_compact!("{prefix}libc").as_str())?,
-            cpu_level: row.try_get(compact_str::format_compact!("{prefix}cpu_level").as_str())?,
+            platform: match row.try_get(compact_str::format_compact!("{prefix}os").as_str())? {
+                Some(os) => Some(ArtifactPlatform {
+                    os,
+                    arch: row.try_get(compact_str::format_compact!("{prefix}arch").as_str())?,
+                    libc: row.try_get(compact_str::format_compact!("{prefix}libc").as_str())?,
+                    cpu_level: row
+                        .try_get(compact_str::format_compact!("{prefix}cpu_level").as_str())?,
+                }),
+                None => None,
+            },
             redistributable: row
                 .try_get(compact_str::format_compact!("{prefix}redistributable").as_str())?,
             installation: serde_json::from_value(
