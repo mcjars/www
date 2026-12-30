@@ -67,7 +67,6 @@ pub struct ArtifactRuntimeNative {
 pub struct ArtifactLaunch {
     pub args: Vec<compact_str::CompactString>,
     pub env: Option<BTreeMap<compact_str::CompactString, compact_str::CompactString>>,
-    pub verified: bool,
 }
 
 #[derive(ToSchema, Serialize, Deserialize, Clone)]

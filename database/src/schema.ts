@@ -136,7 +136,6 @@ export type ArtifactRuntime = {
 export type ArtifactLaunch = {
 	args: string[]
 	env?: Record<string, string>
-	verified: boolean
 }
 
 export const organizations = pgTable('organizations', {
@@ -274,6 +273,24 @@ export const projectVersions = pgTable('project_versions', {
 	index('projectVersions_type_idx').on(projectVersions.type)
 ])
 
+export const recommendedJavaFlags = pgTable('recommended_java_flags', {
+	type: typesEnum('type').notNull(),
+	versionId: varchar('version_id', { length: 63 }).references(() => minecraftVersions.id, { onDelete: 'cascade' }),
+	projectVersionId: varchar('project_version_id', { length: 63 }),
+
+	flags: text('flags').array().notNull()
+}, (recommendedJavaFlags) => [
+	unique('recommendedJavaFlags_type_version_idx').on(recommendedJavaFlags.type, recommendedJavaFlags.versionId, recommendedJavaFlags.projectVersionId).nullsNotDistinct(),
+
+	check('recommendedJavaFlags_version_check', sql`(${recommendedJavaFlags.versionId} IS NULL) <> (${recommendedJavaFlags.projectVersionId} IS NULL)`),
+
+	foreignKey({
+		columns: [recommendedJavaFlags.type, recommendedJavaFlags.projectVersionId],
+		foreignColumns: [projectVersions.type, projectVersions.id],
+		name: 'recommendedJavaFlags_project_version_fk'
+	}).onDelete('cascade')
+])
+
 export const minecraftVersionsRelations = relations(minecraftVersions, ({ many }) => ({
 	builds: many(builds, { relationName: 'versions' })
 }))
@@ -399,7 +416,7 @@ export const buildArtifacts = pgTable('build_artifacts', {
 }, (buildArtifacts) => [
 	unique('buildArtifacts_build_platform_idx').on(buildArtifacts.buildId, buildArtifacts.os, buildArtifacts.arch, buildArtifacts.libc, buildArtifacts.cpuLevel).nullsNotDistinct(),
 
-	check('build_artifacts_platform_check', sql`(${buildArtifacts.os} IS NULL) = (${buildArtifacts.arch} IS NULL) AND (${buildArtifacts.libc} IS NULL OR ${buildArtifacts.os} IS NOT DISTINCT FROM 'LINUX') AND (${buildArtifacts.cpuLevel} IS NULL OR (${buildArtifacts.arch} IS NOT DISTINCT FROM 'AMD64' AND ${buildArtifacts.cpuLevel} BETWEEN 2 AND 4))`)
+	check('buildArtifacts_platform_check', sql`(${buildArtifacts.os} IS NULL) = (${buildArtifacts.arch} IS NULL) AND (${buildArtifacts.libc} IS NULL OR ${buildArtifacts.os} IS NOT DISTINCT FROM 'LINUX') AND (${buildArtifacts.cpuLevel} IS NULL OR (${buildArtifacts.arch} IS NOT DISTINCT FROM 'AMD64' AND ${buildArtifacts.cpuLevel} BETWEEN 2 AND 4))`)
 ])
 
 export const buildArtifactsRelations = relations(buildArtifacts, ({ one, many }) => ({
