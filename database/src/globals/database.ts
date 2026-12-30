@@ -249,6 +249,14 @@ type Config = typeof configs[string]
 			type: 'BEDROCK',
 			format: 'PROPERTIES',
 			aliases: ['server.properties']
+		}, 'packetlimitconfig.json': {
+			type: 'BEDROCK',
+			format: 'JSON5',
+			aliases: ['packetlimitconfig.json']
+		}, 'config/default/permissions.json': {
+			type: 'BEDROCK',
+			format: 'JSON5',
+			aliases: ['config/default/permissions.json']
 		}
 	}
 }
