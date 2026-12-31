@@ -401,7 +401,7 @@ mod get {
                             "AND label != ''",
                         ),
                         breakdown(
-                            "concat(coalesce(nullIf(JSONExtractString(data, 'search', 'type'), ''), nullIf(JSONExtractString(data, 'build', 'type'), ''), ''), ' ', coalesce(nullIf(JSONExtractString(data, 'search', 'version'), ''), nullIf(JSONExtractString(data, 'build', 'versionId'), ''), nullIf(JSONExtractString(data, 'build', 'projectVersionId'), ''), ''))",
+                            "concat(coalesce(nullIf(JSONExtractString(data, 'search', 'type'), ''), nullIf(JSONExtractString(data, 'build', 'type'), ''), ''), ' ', coalesce(nullIf(JSONExtractString(data, 'search', 'version'), ''), nullIf(JSONExtractString(data, 'build', 'versionId'), ''), nullIf(JSONExtractString(data, 'build', 'projectVersionId'), ''), nullIf(JSONExtractString(data, 'build', 'bedrockVersionId'), ''), ''))",
                             "AND NOT startsWith(label, ' ') AND NOT endsWith(label, ' ')",
                         ),
                         query(format!(

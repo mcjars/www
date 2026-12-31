@@ -13,9 +13,10 @@ import { useParams, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { useLocalStorage } from 'usehooks-ts';
 import apiGetBuildConfigs, { BuildConfigItem } from '~/api/builds/configs.ts';
-import { apiGetTypeVersionBuilds } from '~/api/builds/type-versions.ts';
-import apiPostConfigFormat from '~/api/configs/format.ts';
-import apiGetTypes from '~/api/types.ts';
+import apiGetBuild from '~/api/builds/build.ts';
+import apiGetBuilds from '~/api/builds/index.ts';
+import apiPostConfigIdentify from '~/api/configs/identify.ts';
+import apiGetSoftware from '~/api/software.ts';
 import apiGetVersions from '~/api/versions.ts';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '~/components/ui/accordion.tsx';
 import { Badge } from '~/components/ui/badge.tsx';
@@ -23,6 +24,7 @@ import { Button } from '~/components/ui/button.tsx';
 import { Card } from '~/components/ui/card.tsx';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '~/components/ui/select.tsx';
 import { Skeleton } from '~/components/ui/skeleton.tsx';
+import SoftwareIcon from '~/components/software-icon.tsx';
 import { VersionCombobox } from '~/components/version-combobox.tsx';
 import { cn, isSameTypeId } from '~/lib/utils.ts';
 
@@ -80,9 +82,7 @@ const countFiles = (node: TreeNode): number => {
 
 const isSameConfig = (left: BuildConfigItem | null, right: BuildConfigItem) => {
   if (!left) return false;
-  if (left.valueUuid && right.valueUuid) return left.valueUuid === right.valueUuid;
-  if (left.configUuid && right.configUuid) return left.configUuid === right.configUuid;
-  return normalizeLocation(left.location) === normalizeLocation(right.location);
+  return left.value_uuid === right.value_uuid;
 };
 
 const inferFormatKey = (selected: BuildConfigItem | null) => {
@@ -236,7 +236,7 @@ const renderTreeWithSelection = (
 
           return (
             <div
-              key={item.valueUuid || item.configUuid || location}
+              key={item.value_uuid}
               role={'button'}
               tabIndex={0}
               onClick={() => onSelect(item)}
@@ -324,14 +324,13 @@ export default function PageTypeConfig() {
     return () => media.removeEventListener('change', apply);
   }, []);
 
-  const { data: types } = useQuery({ queryKey: ['types'], queryFn: () => apiGetTypes() });
+  const { data: software } = useQuery({ queryKey: ['software'], queryFn: () => apiGetSoftware() });
 
   const { data: defaultVersionData } = useQuery({
     queryKey: ['default-version', normalizedType],
-    queryFn: () => apiGetVersions(normalizedType, { page: 1, perPage: 1, search: '' }),
+    queryFn: () => apiGetVersions(normalizedType, { page: 1, perPage: 1 }),
   });
-  const defaultVersion =
-    defaultVersionData?.items[0]?.latest.versionId ?? defaultVersionData?.items[0]?.latest.projectVersionId ?? null;
+  const defaultVersion = defaultVersionData?.data[0]?.id ?? null;
 
   const selectedVersion = useMemo(() => {
     if (versionParam) return versionParam;
@@ -347,24 +346,41 @@ export default function PageTypeConfig() {
 
   const { data: buildItems } = useQuery({
     queryKey: ['type-version-builds', normalizedType, selectedVersion],
-    queryFn: () => apiGetTypeVersionBuilds(normalizedType, selectedVersion as string),
+    queryFn: () => apiGetBuilds(normalizedType, selectedVersion as string, { page: 1, perPage: 200 }),
     enabled: Boolean(selectedVersion),
   });
 
-  const buildOptions = useMemo(() => {
-    const seen = new Set<string>();
-    return (buildItems ?? []).filter((item) => {
-      if (!item.uuid || seen.has(item.uuid)) return false;
-      seen.add(item.uuid);
-      return true;
-    });
-  }, [buildItems]);
+  const requestedBuildUuid = buildParam ?? (isUuid(browse) ? browse : undefined);
+  const isBuildMissing = Boolean(
+    requestedBuildUuid && buildItems && !buildItems.data.some((item) => item.uuid === requestedBuildUuid),
+  );
+  const { data: requestedBuild, isLoading: isRequestedBuildLoading } = useQuery({
+    queryKey: ['build', requestedBuildUuid],
+    queryFn: () => apiGetBuild(requestedBuildUuid as string),
+    enabled: isBuildMissing,
+    retry: false,
+  });
+
+  const buildOptions = useMemo(
+    () => [
+      ...(isBuildMissing &&
+      requestedBuild &&
+      isSameTypeId(requestedBuild.software, type) &&
+      [requestedBuild.version_id, requestedBuild.project_version_id, requestedBuild.bedrock_version_id].includes(
+        selectedVersion,
+      )
+        ? [requestedBuild]
+        : []),
+      ...(buildItems?.data ?? []),
+    ],
+    [isBuildMissing, requestedBuild, buildItems, type, selectedVersion],
+  );
 
   const selectedBuildUuid = useMemo(() => {
-    if (buildParam && buildOptions.some((item) => item.uuid === buildParam)) return buildParam;
-    if (browse && isUuid(browse) && buildOptions.some((item) => item.uuid === browse)) return browse;
+    if (isRequestedBuildLoading) return null;
+    if (buildOptions.some((item) => item.uuid === requestedBuildUuid)) return requestedBuildUuid as string;
     return buildOptions[0]?.uuid ?? null;
-  }, [buildParam, browse, buildOptions]);
+  }, [isRequestedBuildLoading, requestedBuildUuid, buildOptions]);
 
   useEffect(() => {
     if (!buildParam && selectedBuildUuid) {
@@ -391,29 +407,14 @@ export default function PageTypeConfig() {
     }
   };
 
-  const typeData = useMemo(
-    () =>
-      Object.values(types ?? {})
-        .flat()
-        .find((entry: any) => isSameTypeId(entry.identifier, type)),
-    [types, type],
-  );
+  const typeData = useMemo(() => software?.find((entry) => isSameTypeId(entry.id, type)), [software, type]);
 
   const selectedBuild = useMemo(
     () => buildOptions.find((item) => item.uuid === selectedBuildUuid) ?? null,
     [buildOptions, selectedBuildUuid],
   );
-  const selectedConfigKey = useMemo(
-    () => selected?.valueUuid ?? selected?.configUuid ?? normalizeLocation(selected?.location),
-    [selected],
-  );
-
-  const selectedBuildLabel = useMemo(() => {
-    if (!selectedBuild) return 'Select build';
-    const versionLabel = selectedBuild.versionId ?? selectedBuild.projectVersionId ?? 'Unknown';
-    const nameLabel = selectedBuild.name?.trim();
-    return nameLabel ? `${versionLabel} - ${nameLabel}` : versionLabel;
-  }, [selectedBuild]);
+  const selectedConfigKey = selected?.value_uuid;
+  const selectedBuildLabel = selectedBuild ? `${selectedVersion} - ${selectedBuild.name}` : 'Select build';
 
   const tree = useMemo(() => buildTree(configs ?? []), [configs]);
   const fileCount = useMemo(() => countFiles(tree), [tree]);
@@ -505,7 +506,7 @@ export default function PageTypeConfig() {
 
     try {
       const formatted = await Promise.race([
-        apiPostConfigFormat(file, raw),
+        apiPostConfigIdentify(file, raw).then(({ formatted }) => formatted),
         new Promise<string>((_, reject) => setTimeout(() => reject(new Error('format-timeout')), 2500)),
       ]);
 
@@ -588,16 +589,14 @@ export default function PageTypeConfig() {
           <Select value={selectedBuildUuid ?? undefined} onValueChange={setBuildParam}>
             <SelectTrigger className={'w-full'}>
               <div className={'flex min-w-0 items-center gap-2 text-left'}>
-                {typeData?.icon ? (
-                  <img src={typeData.icon} alt={typeData.name} className={'h-5 w-5 rounded-md'} />
-                ) : null}
+                <SoftwareIcon icon={typeData?.icon} name={typeData?.name} className={'h-5 w-5 rounded-md'} />
                 <span className={'truncate'}>{selectedBuildLabel}</span>
               </div>
             </SelectTrigger>
             <SelectContent position={'popper'}>
               {buildOptions.map((build) => (
                 <SelectItem key={build.uuid} value={build.uuid}>
-                  {build.versionId ?? build.projectVersionId ?? 'Unknown'} - {build.name || 'Unnamed Build'}
+                  {selectedVersion} - {build.name}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -605,14 +604,18 @@ export default function PageTypeConfig() {
         </div>
       </div>
 
-      {!types || !defaultVersionData || (selectedVersion && !buildItems) || (selectedBuildUuid && !configs) ? (
+      {!software ||
+      !defaultVersionData ||
+      (selectedVersion && !buildItems) ||
+      isRequestedBuildLoading ||
+      (selectedBuildUuid && !configs) ? (
         <div className={'w-full'}>
           <Skeleton className={'mb-2 h-16 w-full rounded-xl'} />
           <Skeleton className={'mb-2 h-16 w-full rounded-xl'} />
           <Skeleton className={'mb-2 h-16 w-full rounded-xl'} />
         </div>
       ) : !selectedBuildUuid ? (
-        <Card className={'p-6 text-sm text-muted-foreground'}>No build UUID available for this version.</Card>
+        <Card className={'p-6 text-sm text-muted-foreground'}>No builds available for this version.</Card>
       ) : (
         <div className={'flex min-h-0 flex-1 flex-col gap-2 overflow-hidden'}>
           <div className={'grid grid-cols-2 gap-2 lg:hidden'}>
@@ -713,7 +716,7 @@ export default function PageTypeConfig() {
                           Clear Comparison
                         </Button>
                       )}
-                      <Badge variant={'outline'}>{selected.format}</Badge>
+                      <Badge variant={'outline'}>{selected.format.toUpperCase()}</Badge>
                       <Badge variant={'secondary'}>
                         {selected.value ? selected.value.split('\n').length : 0} lines
                       </Badge>
@@ -769,7 +772,7 @@ export default function PageTypeConfig() {
                   ) : (
                     <div className={'min-w-full font-mono text-xs leading-5'}>
                       {selectedLines.map((line, index) => (
-                        <div key={`${selected.valueUuid}-${index}`} className={'flex'}>
+                        <div key={`${selected.value_uuid}-${index}`} className={'flex'}>
                           <span className='select-none bg-sidebar px-3 text-right text-muted-foreground w-12 shrink-0'>
                             {index + 1}
                           </span>

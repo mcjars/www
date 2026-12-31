@@ -1,13 +1,12 @@
-use super::{BaseModel, build::InstallationStep};
-use crate::prelude::IteratorExtension;
+use super::build::InstallationStepRemove;
 use serde::{Deserialize, Serialize};
-use sqlx::{Row, postgres::PgRow, prelude::Type};
+use sqlx::prelude::Type;
 use std::collections::BTreeMap;
 use utoipa::ToSchema;
 
 #[derive(ToSchema, Serialize, Deserialize, Type, PartialEq, Eq, Clone, Copy)]
-#[serde(rename_all = "UPPERCASE")]
-#[schema(rename_all = "UPPERCASE")]
+#[serde(rename_all = "lowercase")]
+#[schema(rename_all = "lowercase")]
 #[sqlx(type_name = "artifact_os", rename_all = "UPPERCASE")]
 pub enum ArtifactOs {
     Linux,
@@ -17,8 +16,8 @@ pub enum ArtifactOs {
 }
 
 #[derive(ToSchema, Serialize, Deserialize, Type, PartialEq, Eq, Clone, Copy)]
-#[serde(rename_all = "UPPERCASE")]
-#[schema(rename_all = "UPPERCASE")]
+#[serde(rename_all = "lowercase")]
+#[schema(rename_all = "lowercase")]
 #[sqlx(type_name = "artifact_arch", rename_all = "UPPERCASE")]
 pub enum ArtifactArch {
     Amd64,
@@ -26,8 +25,8 @@ pub enum ArtifactArch {
 }
 
 #[derive(ToSchema, Serialize, Deserialize, Type, PartialEq, Eq, Clone, Copy)]
-#[serde(rename_all = "UPPERCASE")]
-#[schema(rename_all = "UPPERCASE")]
+#[serde(rename_all = "lowercase")]
+#[schema(rename_all = "lowercase")]
 #[sqlx(type_name = "artifact_libc", rename_all = "UPPERCASE")]
 pub enum ArtifactLibc {
     Glibc,
@@ -49,18 +48,36 @@ pub enum ArtifactRuntime {
     Java(#[schema(inline)] ArtifactRuntimeJava),
     #[serde(rename = "native")]
     Native(#[schema(inline)] ArtifactRuntimeNative),
+    #[serde(rename = "python")]
+    Python(#[schema(inline)] ArtifactRuntimePython),
+    #[serde(rename = "php")]
+    Php(#[schema(inline)] ArtifactRuntimePhp),
 }
 
 #[derive(ToSchema, Serialize, Deserialize, Clone)]
 pub struct ArtifactRuntimeJava {
-    pub version: Option<i16>,
+    pub version: u16,
+    pub recommended_flags: Option<Vec<compact_str::CompactString>>,
 }
 
 #[derive(ToSchema, Serialize, Deserialize, Clone)]
 pub struct ArtifactRuntimeNative {
     pub min_glibc: Option<compact_str::CompactString>,
     pub required_libs: Option<Vec<compact_str::CompactString>>,
-    pub needs_network: Option<bool>,
+}
+
+#[derive(ToSchema, Serialize, Deserialize, Clone)]
+pub struct ArtifactRuntimePython {
+    pub version: compact_str::CompactString,
+    pub min_glibc: Option<compact_str::CompactString>,
+    pub required_libs: Option<Vec<compact_str::CompactString>>,
+}
+
+#[derive(ToSchema, Serialize, Deserialize, Clone)]
+pub struct ArtifactRuntimePhp {
+    pub version: compact_str::CompactString,
+    pub required_extensions:
+        Option<BTreeMap<compact_str::CompactString, compact_str::CompactString>>,
 }
 
 #[derive(ToSchema, Serialize, Deserialize, Clone)]
@@ -70,122 +87,82 @@ pub struct ArtifactLaunch {
 }
 
 #[derive(ToSchema, Serialize, Deserialize, Clone)]
-pub struct BuildArtifact {
-    pub id: i32,
-    pub build_id: i32,
+#[serde(tag = "type")]
+#[schema(title = "InstallationStepV4")]
+pub enum ApiInstallationStepV4 {
+    #[serde(rename = "download")]
+    Download(#[schema(inline)] ApiInstallationStepDownloadV4),
+    #[serde(rename = "unzip")]
+    Unzip(#[schema(inline)] ApiInstallationStepUnzipV4),
+    #[serde(rename = "remove")]
+    Remove(#[schema(inline)] InstallationStepRemove),
+}
 
+#[derive(ToSchema, Serialize, Deserialize, Clone)]
+pub struct ApiInstallationStepDownloadV4 {
+    pub url: compact_str::CompactString,
+    pub file: compact_str::CompactString,
+    pub size: u64,
+    pub sha256: Option<compact_str::CompactString>,
+    pub mode: Option<u32>,
+}
+
+#[derive(ToSchema, Serialize, Deserialize, Clone)]
+pub struct ApiInstallationStepUnzipV4 {
+    pub file: compact_str::CompactString,
+    pub location: compact_str::CompactString,
+    pub keep: Option<Vec<compact_str::CompactString>>,
+}
+
+#[derive(ToSchema, Serialize, Deserialize, Clone)]
+#[schema(title = "BuildArtifactV4")]
+pub struct ApiBuildArtifactV4 {
+    #[schema(inline)]
     pub platform: Option<ArtifactPlatform>,
-    pub redistributable: bool,
-
-    pub installation: Vec<Vec<InstallationStep>>,
-    pub launch: Option<ArtifactLaunch>,
+    #[schema(inline)]
     pub runtime: ArtifactRuntime,
+    #[schema(inline)]
+    pub launch: Option<ArtifactLaunch>,
+
+    pub installation: Vec<Vec<ApiInstallationStepV4>>,
 }
 
-impl BaseModel for BuildArtifact {
-    fn columns(
-        prefix: Option<&str>,
-        table: Option<&str>,
-    ) -> BTreeMap<compact_str::CompactString, compact_str::CompactString> {
-        let table = table.unwrap_or("build_artifacts");
-
-        BTreeMap::from([
-            (
-                compact_str::format_compact!("{table}.id"),
-                compact_str::format_compact!("{}id", prefix.unwrap_or_default()),
-            ),
-            (
-                compact_str::format_compact!("{table}.build_id"),
-                compact_str::format_compact!("{}build_id", prefix.unwrap_or_default()),
-            ),
-            (
-                compact_str::format_compact!("{table}.os"),
-                compact_str::format_compact!("{}os", prefix.unwrap_or_default()),
-            ),
-            (
-                compact_str::format_compact!("{table}.arch"),
-                compact_str::format_compact!("{}arch", prefix.unwrap_or_default()),
-            ),
-            (
-                compact_str::format_compact!("{table}.libc"),
-                compact_str::format_compact!("{}libc", prefix.unwrap_or_default()),
-            ),
-            (
-                compact_str::format_compact!("{table}.cpu_level"),
-                compact_str::format_compact!("{}cpu_level", prefix.unwrap_or_default()),
-            ),
-            (
-                compact_str::format_compact!("{table}.redistributable"),
-                compact_str::format_compact!("{}redistributable", prefix.unwrap_or_default()),
-            ),
-            (
-                compact_str::format_compact!("{table}.installation"),
-                compact_str::format_compact!("{}installation", prefix.unwrap_or_default()),
-            ),
-            (
-                compact_str::format_compact!("{table}.launch"),
-                compact_str::format_compact!("{}launch", prefix.unwrap_or_default()),
-            ),
-            (
-                compact_str::format_compact!("{table}.runtime"),
-                compact_str::format_compact!("{}runtime", prefix.unwrap_or_default()),
-            ),
-        ])
-    }
-
-    fn map(prefix: Option<&str>, row: &PgRow) -> Result<Self, anyhow::Error> {
-        let prefix = prefix.unwrap_or_default();
-
-        Ok(Self {
-            id: row.try_get(compact_str::format_compact!("{prefix}id").as_str())?,
-            build_id: row.try_get(compact_str::format_compact!("{prefix}build_id").as_str())?,
-            platform: match row.try_get(compact_str::format_compact!("{prefix}os").as_str())? {
-                Some(os) => Some(ArtifactPlatform {
-                    os,
-                    arch: row.try_get(compact_str::format_compact!("{prefix}arch").as_str())?,
-                    libc: row.try_get(compact_str::format_compact!("{prefix}libc").as_str())?,
-                    cpu_level: row
-                        .try_get(compact_str::format_compact!("{prefix}cpu_level").as_str())?,
-                }),
-                None => None,
-            },
-            redistributable: row
-                .try_get(compact_str::format_compact!("{prefix}redistributable").as_str())?,
-            installation: serde_json::from_value(
-                row.try_get(compact_str::format_compact!("{prefix}installation").as_str())?,
-            )?,
-            launch: row
-                .try_get::<Option<serde_json::Value>, _>(
-                    compact_str::format_compact!("{prefix}launch").as_str(),
-                )?
-                .map(serde_json::from_value)
-                .transpose()?,
-            runtime: serde_json::from_value(
-                row.try_get(compact_str::format_compact!("{prefix}runtime").as_str())?,
-            )?,
-        })
-    }
-}
-
-impl BuildArtifact {
-    pub async fn all_by_build(
-        database: &crate::database::Database,
-        build_id: i32,
-    ) -> Result<Vec<Self>, anyhow::Error> {
-        sqlx::query(sqlx::AssertSqlSafe(format!(
-            r#"
-            SELECT {}
-            FROM build_artifacts
-            WHERE build_artifacts.build_id = $1
-            ORDER BY build_artifacts.id ASC
-            "#,
-            Self::columns_sql(None, None)
-        )))
-        .bind(build_id)
-        .fetch_all(database.read())
-        .await?
-        .into_iter()
-        .map(|row| Self::map(None, &row))
-        .try_collect_vec()
+impl ApiBuildArtifactV4 {
+    pub fn aggregate_sql(builds_table: &str) -> compact_str::CompactString {
+        compact_str::format_compact!(
+            r#"(
+                SELECT COALESCE(JSONB_AGG(JSONB_BUILD_OBJECT(
+                    'platform', CASE WHEN build_artifacts.os IS NOT NULL THEN JSONB_BUILD_OBJECT(
+                        'os', LOWER(build_artifacts.os::text),
+                        'arch', LOWER(build_artifacts.arch::text),
+                        'libc', LOWER(build_artifacts.libc::text),
+                        'cpu_level', build_artifacts.cpu_level
+                    ) END,
+                    'runtime', CASE WHEN build_artifacts.runtime->>'type' = 'java' THEN JSONB_BUILD_OBJECT(
+                        'type', 'java',
+                        'version', COALESCE(
+                            (build_artifacts.runtime->>'version')::smallint,
+                            (SELECT minecraft_versions.java FROM minecraft_versions WHERE minecraft_versions.id = {builds_table}.version_id),
+                            CASE WHEN {builds_table}.created >= '2026-07-01' THEN 25 ELSE 21 END
+                        ),
+                        'recommended_flags', (
+                            SELECT recommended_java_flags.flags
+                            FROM recommended_java_flags
+                            WHERE
+                                recommended_java_flags.type = {builds_table}.type
+                                AND (
+                                    recommended_java_flags.version_id = {builds_table}.version_id
+                                    OR recommended_java_flags.project_version_id = {builds_table}.project_version_id
+                                )
+                            LIMIT 1
+                        )
+                    ) ELSE build_artifacts.runtime END,
+                    'launch', build_artifacts.launch,
+                    'installation', build_artifacts.installation
+                ) ORDER BY build_artifacts.id), '[]')
+                FROM build_artifacts
+                WHERE build_artifacts.build_id = {builds_table}.id
+            )"#
+        )
     }
 }

@@ -5,6 +5,7 @@ mod history;
 
 mod get {
     use crate::{
+        models::r#type::V3_TYPES,
         response::{ApiResponse, ApiResponseResult},
         routes::GetState,
     };
@@ -52,11 +53,13 @@ mod get {
                         WHERE
                             request_type = 'builds'
                             AND search_version = $1
+                            AND search_type = ANY($2::text[])
                         GROUP BY search_type
                         ORDER BY total DESC
                         "#,
                 )
                 .bind(version)
+                .bind(&V3_TYPES[..])
                 .fetch_all(state.database.read())
                 .await?;
 

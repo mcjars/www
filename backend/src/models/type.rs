@@ -1,3 +1,4 @@
+use crate::prelude::IteratorExtension;
 use indexmap::IndexMap;
 use serde::{Deserialize, Deserializer, Serialize};
 use sqlx::{Row, prelude::Type};
@@ -56,6 +57,40 @@ pub const V3_TYPES: [ServerType; 28] = [
     ServerType::Pluto,
 ];
 
+pub const V4_SOFTWARE: [ServerSoftware; 31] = [
+    ServerSoftware::Vanilla,
+    ServerSoftware::Paper,
+    ServerSoftware::Pufferfish,
+    ServerSoftware::Spigot,
+    ServerSoftware::Folia,
+    ServerSoftware::Purpur,
+    ServerSoftware::Waterfall,
+    ServerSoftware::Velocity,
+    ServerSoftware::Fabric,
+    ServerSoftware::Bungeecord,
+    ServerSoftware::Quilt,
+    ServerSoftware::Forge,
+    ServerSoftware::Neoforge,
+    ServerSoftware::Mohist,
+    ServerSoftware::Arclight,
+    ServerSoftware::Sponge,
+    ServerSoftware::Leaves,
+    ServerSoftware::Canvas,
+    ServerSoftware::Aspaper,
+    ServerSoftware::LegacyFabric,
+    ServerSoftware::LoohpLimbo,
+    ServerSoftware::Nanolimbo,
+    ServerSoftware::Divinemc,
+    ServerSoftware::Magma,
+    ServerSoftware::Leaf,
+    ServerSoftware::VelocityCtd,
+    ServerSoftware::Youer,
+    ServerSoftware::Pluto,
+    ServerSoftware::Bedrock,
+    ServerSoftware::Powernukkitx,
+    ServerSoftware::Pocketmine,
+];
+
 #[derive(ToSchema, Serialize, Deserialize, Clone)]
 pub struct ServerTypeVersions {
     pub minecraft: i64,
@@ -78,6 +113,54 @@ pub struct ServerTypeInfo {
     pub builds: i64,
     #[schema(inline)]
     pub versions: ServerTypeVersions,
+}
+
+#[derive(ToSchema, Serialize, Deserialize)]
+#[schema(title = "ServerSoftwareVersionsV4")]
+pub struct ApiServerSoftwareVersionsV4 {
+    pub minecraft: u64,
+    pub project: u64,
+    pub bedrock: u64,
+}
+
+#[derive(ToSchema, Serialize, Deserialize, Clone, Copy)]
+#[serde(rename_all = "snake_case")]
+#[schema(rename_all = "snake_case")]
+pub enum ServerSoftwareKind {
+    Server,
+    ServerBedrock,
+    Proxy,
+    Limbo,
+}
+
+#[derive(ToSchema, Serialize, Deserialize, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+#[schema(rename_all = "lowercase")]
+pub enum ServerSoftwareRuntime {
+    Java,
+    Native,
+    Python,
+    Php,
+}
+
+#[derive(ToSchema, Serialize, Deserialize)]
+#[schema(title = "ServerSoftwareV4")]
+pub struct ApiServerSoftwareV4 {
+    pub id: ServerSoftware,
+
+    pub name: compact_str::CompactString,
+    pub icon: Vec<compact_str::CompactString>,
+    pub color: compact_str::CompactString,
+    pub homepage: compact_str::CompactString,
+    pub deprecated: bool,
+    pub experimental: bool,
+    pub kind: ServerSoftwareKind,
+    pub runtime: ServerSoftwareRuntime,
+    pub description: compact_str::CompactString,
+
+    pub builds: u64,
+    #[schema(inline)]
+    pub versions: ApiServerSoftwareVersionsV4,
 }
 
 #[derive(ToSchema, Type, PartialEq, Eq, Hash, Clone, Copy)]
@@ -156,10 +239,7 @@ impl FromStr for ServerType {
             "VELOCITY_CTD" => Ok(ServerType::VelocityCtd),
             "YOUER" => Ok(ServerType::Youer),
             "PLUTO" => Ok(ServerType::Pluto),
-            _ => Err(
-                crate::response::DisplayError::new(format!("Unknown server type: `{s}`"))
-                    .with_status(axum::http::StatusCode::BAD_REQUEST),
-            ),
+            _ => Err(ServerType::unknown(s)),
         }
     }
 }
@@ -196,40 +276,199 @@ impl Display for ServerType {
     }
 }
 
+#[derive(ToSchema, Serialize, Type, PartialEq, Eq, Hash, Clone, Copy)]
+#[serde(rename_all = "snake_case")]
+#[schema(rename_all = "snake_case")]
+#[sqlx(type_name = "server_type", rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ServerSoftware {
+    Vanilla,
+    Paper,
+    Pufferfish,
+    Spigot,
+    Folia,
+    Purpur,
+    Waterfall,
+    Velocity,
+    Fabric,
+    Bungeecord,
+    Quilt,
+    Forge,
+    Neoforge,
+    Mohist,
+    Arclight,
+    Sponge,
+    Leaves,
+    Canvas,
+    Aspaper,
+    LegacyFabric,
+    LoohpLimbo,
+    Nanolimbo,
+    Divinemc,
+    Magma,
+    Leaf,
+    VelocityCtd,
+    Youer,
+    Pluto,
+    Bedrock,
+    Powernukkitx,
+    Pocketmine,
+}
+
+impl From<ServerType> for ServerSoftware {
+    #[inline]
+    fn from(r#type: ServerType) -> Self {
+        match r#type {
+            ServerType::Vanilla => ServerSoftware::Vanilla,
+            ServerType::Paper => ServerSoftware::Paper,
+            ServerType::Pufferfish => ServerSoftware::Pufferfish,
+            ServerType::Spigot => ServerSoftware::Spigot,
+            ServerType::Folia => ServerSoftware::Folia,
+            ServerType::Purpur => ServerSoftware::Purpur,
+            ServerType::Waterfall => ServerSoftware::Waterfall,
+            ServerType::Velocity => ServerSoftware::Velocity,
+            ServerType::Fabric => ServerSoftware::Fabric,
+            ServerType::Bungeecord => ServerSoftware::Bungeecord,
+            ServerType::Quilt => ServerSoftware::Quilt,
+            ServerType::Forge => ServerSoftware::Forge,
+            ServerType::Neoforge => ServerSoftware::Neoforge,
+            ServerType::Mohist => ServerSoftware::Mohist,
+            ServerType::Arclight => ServerSoftware::Arclight,
+            ServerType::Sponge => ServerSoftware::Sponge,
+            ServerType::Leaves => ServerSoftware::Leaves,
+            ServerType::Canvas => ServerSoftware::Canvas,
+            ServerType::Aspaper => ServerSoftware::Aspaper,
+            ServerType::LegacyFabric => ServerSoftware::LegacyFabric,
+            ServerType::LoohpLimbo => ServerSoftware::LoohpLimbo,
+            ServerType::Nanolimbo => ServerSoftware::Nanolimbo,
+            ServerType::Divinemc => ServerSoftware::Divinemc,
+            ServerType::Magma => ServerSoftware::Magma,
+            ServerType::Leaf => ServerSoftware::Leaf,
+            ServerType::VelocityCtd => ServerSoftware::VelocityCtd,
+            ServerType::Youer => ServerSoftware::Youer,
+            ServerType::Pluto => ServerSoftware::Pluto,
+        }
+    }
+}
+
+impl FromStr for ServerSoftware {
+    type Err = crate::response::DisplayError<'static>;
+
+    #[inline]
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.to_ascii_lowercase().as_str() {
+            "bedrock" => Ok(ServerSoftware::Bedrock),
+            "powernukkitx" => Ok(ServerSoftware::Powernukkitx),
+            "pocketmine" => Ok(ServerSoftware::Pocketmine),
+            _ => ServerType::from_str(s).map(Self::from),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for ServerSoftware {
+    #[inline]
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        let s = String::deserialize(deserializer)?;
+        FromStr::from_str(&s).map_err(serde::de::Error::custom)
+    }
+}
+
+impl Display for ServerSoftware {
+    #[inline]
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{}",
+            serde_json::to_value(self).unwrap().as_str().unwrap()
+        )
+    }
+}
+
 #[derive(PartialEq, Eq, Clone, Copy)]
 pub enum VersionAxis {
     Minecraft,
     Project,
+    Bedrock,
 }
 
 impl VersionAxis {
+    #[inline]
+    pub const fn table(self) -> &'static str {
+        match self {
+            VersionAxis::Minecraft => "minecraft_versions",
+            VersionAxis::Project => "project_versions",
+            VersionAxis::Bedrock => "bedrock_versions",
+        }
+    }
+
     #[inline]
     pub const fn column(self) -> &'static str {
         match self {
             VersionAxis::Minecraft => "version_id",
             VersionAxis::Project => "project_version_id",
+            VersionAxis::Bedrock => "bedrock_version_id",
+        }
+    }
+
+    /// The versions that have a build of the software in `$1`.
+    pub const fn versions_sql(self) -> &'static str {
+        match self {
+            VersionAxis::Minecraft => {
+                r#"
+                SELECT
+                    minecraft_versions.id AS version_name,
+                    minecraft_versions.type AS version_type,
+                    minecraft_versions.supported AS version_supported,
+                    NULL::integer AS version_protocol,
+                    minecraft_versions.created AS version_created
+                FROM minecraft_versions
+                WHERE EXISTS (
+                    SELECT 1
+                    FROM builds
+                    WHERE builds.type = $1 AND NOT builds.retracted AND builds.version_id = minecraft_versions.id
+                )
+                "#
+            }
+            VersionAxis::Project => {
+                r#"
+                SELECT
+                    builds.project_version_id AS version_name,
+                    'RELEASE'::version_type AS version_type,
+                    ROW_NUMBER() OVER (ORDER BY MIN(builds.created) DESC, builds.project_version_id DESC) = 1 AS version_supported,
+                    NULL::integer AS version_protocol,
+                    MIN(builds.created) AS version_created
+                FROM builds
+                WHERE builds.type = $1 AND NOT builds.retracted AND builds.project_version_id IS NOT NULL
+                GROUP BY builds.project_version_id
+                "#
+            }
+            VersionAxis::Bedrock => {
+                r#"
+                SELECT
+                    bedrock_versions.id AS version_name,
+                    bedrock_versions.type AS version_type,
+                    ROW_NUMBER() OVER (PARTITION BY bedrock_versions.type ORDER BY bedrock_versions.created DESC, bedrock_versions.id DESC) = 1 AS version_supported,
+                    bedrock_versions.protocol AS version_protocol,
+                    bedrock_versions.created AS version_created
+                FROM bedrock_versions
+                WHERE EXISTS (
+                    SELECT 1
+                    FROM builds
+                    WHERE builds.type = $1 AND NOT builds.retracted AND builds.bedrock_version_id = bedrock_versions.id
+                )
+                "#
+            }
         }
     }
 }
 
 impl ServerType {
     #[inline]
-    pub const fn version_axis(self) -> VersionAxis {
-        match self {
-            ServerType::Velocity | ServerType::Nanolimbo | ServerType::VelocityCtd => {
-                VersionAxis::Project
-            }
-            _ => VersionAxis::Minecraft,
-        }
-    }
-
-    #[inline]
-    pub fn variants(env: &crate::env::Env) -> Vec<ServerType> {
-        TYPE_INFOS
-            .get_or_init(|| default_type_infos(env))
-            .keys()
-            .copied()
-            .collect()
+    pub fn unknown(r#type: &str) -> crate::response::DisplayError<'static> {
+        crate::response::DisplayError::new(format!("Unknown server type: `{type}`"))
+            .with_status(axum::http::StatusCode::BAD_REQUEST)
     }
 
     #[inline]
@@ -329,20 +568,133 @@ impl ServerType {
     }
 
     #[inline]
-    pub fn infos(&self, env: &crate::env::Env) -> &ServerTypeInfo {
+    pub fn infos(self, env: &crate::env::Env) -> &'static ServerTypeInfo {
+        ServerSoftware::from(self).infos(env)
+    }
+}
+
+impl ServerSoftware {
+    #[inline]
+    pub const fn version_axis(self) -> VersionAxis {
+        match self {
+            ServerSoftware::Velocity | ServerSoftware::Nanolimbo | ServerSoftware::VelocityCtd => {
+                VersionAxis::Project
+            }
+            ServerSoftware::Bedrock | ServerSoftware::Powernukkitx | ServerSoftware::Pocketmine => {
+                VersionAxis::Bedrock
+            }
+            _ => VersionAxis::Minecraft,
+        }
+    }
+
+    #[inline]
+    pub const fn kind(self) -> ServerSoftwareKind {
+        match self {
+            ServerSoftware::Waterfall
+            | ServerSoftware::Velocity
+            | ServerSoftware::Bungeecord
+            | ServerSoftware::VelocityCtd => ServerSoftwareKind::Proxy,
+            ServerSoftware::LoohpLimbo | ServerSoftware::Nanolimbo => ServerSoftwareKind::Limbo,
+            ServerSoftware::Bedrock | ServerSoftware::Powernukkitx | ServerSoftware::Pocketmine => {
+                ServerSoftwareKind::ServerBedrock
+            }
+            _ => ServerSoftwareKind::Server,
+        }
+    }
+
+    #[inline]
+    pub const fn runtime(self) -> ServerSoftwareRuntime {
+        match self {
+            ServerSoftware::Bedrock => ServerSoftwareRuntime::Native,
+            ServerSoftware::Pocketmine => ServerSoftwareRuntime::Php,
+            _ => ServerSoftwareRuntime::Java,
+        }
+    }
+
+    /// The name that the database and the request statistics know the software by.
+    #[inline]
+    pub fn type_name(self) -> String {
+        self.to_string().to_uppercase()
+    }
+
+    #[inline]
+    pub async fn all(
+        database: &crate::database::Database,
+        cache: &crate::cache::Cache,
+        env: &crate::env::Env,
+    ) -> Result<Vec<ApiServerSoftwareV4>, anyhow::Error> {
+        cache
+            .cached("types::all::v4", 1800, || async {
+                let data = sqlx::query(
+                    r#"
+                    SELECT
+                        builds.type AS type,
+                        COUNT(*) AS builds,
+                        COUNT(DISTINCT version_id) AS versions_minecraft,
+                        COUNT(DISTINCT project_version_id) AS versions_project,
+                        COUNT(DISTINCT bedrock_version_id) AS versions_bedrock
+                    FROM builds
+                    WHERE builds.type = ANY($1) AND NOT builds.retracted
+                    GROUP BY type
+                    ORDER BY ARRAY_POSITION($1, builds.type)
+                    "#,
+                )
+                .bind(&V4_SOFTWARE[..])
+                .fetch_all(database.read())
+                .await?;
+
+                data.into_iter()
+                    .map(|row| {
+                        let software: ServerSoftware = row.try_get("type")?;
+                        let infos = software.infos(env);
+
+                        Ok::<_, anyhow::Error>(ApiServerSoftwareV4 {
+                            id: software,
+                            name: infos.name.clone(),
+                            icon: ["avif", "webp", "png"]
+                                .map(|extension| {
+                                    compact_str::format_compact!(
+                                        "{}/icons/{}.{extension}",
+                                        env.s3_url,
+                                        software
+                                    )
+                                })
+                                .into(),
+                            color: infos.color.clone(),
+                            homepage: infos.homepage.clone(),
+                            deprecated: infos.deprecated,
+                            experimental: infos.experimental,
+                            kind: software.kind(),
+                            runtime: software.runtime(),
+                            description: infos.description.clone(),
+                            builds: row.try_get::<i64, _>("builds")? as u64,
+                            versions: ApiServerSoftwareVersionsV4 {
+                                minecraft: row.try_get::<i64, _>("versions_minecraft")? as u64,
+                                project: row.try_get::<i64, _>("versions_project")? as u64,
+                                bedrock: row.try_get::<i64, _>("versions_bedrock")? as u64,
+                            },
+                        })
+                    })
+                    .try_collect_vec()
+            })
+            .await
+    }
+
+    #[inline]
+    pub fn infos(self, env: &crate::env::Env) -> &'static ServerTypeInfo {
         TYPE_INFOS
             .get_or_init(|| default_type_infos(env))
-            .get(self)
+            .get(&self)
             .unwrap()
     }
 }
 
-static TYPE_INFOS: OnceLock<IndexMap<ServerType, ServerTypeInfo>> = OnceLock::new();
+static TYPE_INFOS: OnceLock<IndexMap<ServerSoftware, ServerTypeInfo>> = OnceLock::new();
 
-fn default_type_infos(env: &crate::env::Env) -> IndexMap<ServerType, ServerTypeInfo> {
+fn default_type_infos(env: &crate::env::Env) -> IndexMap<ServerSoftware, ServerTypeInfo> {
     IndexMap::from([
         (
-            ServerType::Vanilla,
+            ServerSoftware::Vanilla,
             ServerTypeInfo {
                 name: "Vanilla".into(),
                 icon: compact_str::format_compact!("{}/icons/vanilla.png", env.s3_url),
@@ -361,7 +713,7 @@ fn default_type_infos(env: &crate::env::Env) -> IndexMap<ServerType, ServerTypeI
             },
         ),
         (
-            ServerType::Paper,
+            ServerSoftware::Paper,
             ServerTypeInfo {
                 name: "Paper".into(),
                 icon: compact_str::format_compact!("{}/icons/paper.png", env.s3_url),
@@ -380,7 +732,7 @@ fn default_type_infos(env: &crate::env::Env) -> IndexMap<ServerType, ServerTypeI
             },
         ),
         (
-            ServerType::Pufferfish,
+            ServerSoftware::Pufferfish,
             ServerTypeInfo {
                 name: "Pufferfish".into(),
                 icon: compact_str::format_compact!("{}/icons/pufferfish.png", env.s3_url),
@@ -399,7 +751,7 @@ fn default_type_infos(env: &crate::env::Env) -> IndexMap<ServerType, ServerTypeI
             },
         ),
         (
-            ServerType::Spigot,
+            ServerSoftware::Spigot,
             ServerTypeInfo {
                 name: "Spigot".into(),
                 icon: compact_str::format_compact!("{}/icons/spigot.png", env.s3_url),
@@ -418,7 +770,7 @@ fn default_type_infos(env: &crate::env::Env) -> IndexMap<ServerType, ServerTypeI
             },
         ),
         (
-            ServerType::Folia,
+            ServerSoftware::Folia,
             ServerTypeInfo {
                 name: "Folia".into(),
                 icon: compact_str::format_compact!("{}/icons/folia.png", env.s3_url),
@@ -437,7 +789,7 @@ fn default_type_infos(env: &crate::env::Env) -> IndexMap<ServerType, ServerTypeI
             },
         ),
         (
-            ServerType::Purpur,
+            ServerSoftware::Purpur,
             ServerTypeInfo {
                 name: "Purpur".into(),
                 icon: compact_str::format_compact!("{}/icons/purpur.png", env.s3_url),
@@ -456,7 +808,7 @@ fn default_type_infos(env: &crate::env::Env) -> IndexMap<ServerType, ServerTypeI
             },
         ),
         (
-            ServerType::Waterfall,
+            ServerSoftware::Waterfall,
             ServerTypeInfo {
                 name: "Waterfall".into(),
                 icon: compact_str::format_compact!("{}/icons/waterfall.png", env.s3_url),
@@ -475,7 +827,7 @@ fn default_type_infos(env: &crate::env::Env) -> IndexMap<ServerType, ServerTypeI
             },
         ),
         (
-            ServerType::Velocity,
+            ServerSoftware::Velocity,
             ServerTypeInfo {
                 name: "Velocity".into(),
                 icon: compact_str::format_compact!("{}/icons/velocity.png", env.s3_url),
@@ -494,7 +846,7 @@ fn default_type_infos(env: &crate::env::Env) -> IndexMap<ServerType, ServerTypeI
             },
         ),
         (
-            ServerType::Fabric,
+            ServerSoftware::Fabric,
             ServerTypeInfo {
                 name: "Fabric".into(),
                 icon: compact_str::format_compact!("{}/icons/fabric.png", env.s3_url),
@@ -513,7 +865,7 @@ fn default_type_infos(env: &crate::env::Env) -> IndexMap<ServerType, ServerTypeI
             },
         ),
         (
-            ServerType::Bungeecord,
+            ServerSoftware::Bungeecord,
             ServerTypeInfo {
                 name: "BungeeCord".into(),
                 icon: compact_str::format_compact!("{}/icons/bungeecord.png", env.s3_url),
@@ -532,7 +884,7 @@ fn default_type_infos(env: &crate::env::Env) -> IndexMap<ServerType, ServerTypeI
             },
         ),
         (
-            ServerType::Quilt,
+            ServerSoftware::Quilt,
             ServerTypeInfo {
                 name: "Quilt".into(),
                 icon: compact_str::format_compact!("{}/icons/quilt.png", env.s3_url),
@@ -551,7 +903,7 @@ fn default_type_infos(env: &crate::env::Env) -> IndexMap<ServerType, ServerTypeI
             },
         ),
         (
-            ServerType::Forge,
+            ServerSoftware::Forge,
             ServerTypeInfo {
                 name: "Forge".into(),
                 icon: compact_str::format_compact!("{}/icons/forge.png", env.s3_url),
@@ -570,7 +922,7 @@ fn default_type_infos(env: &crate::env::Env) -> IndexMap<ServerType, ServerTypeI
             },
         ),
         (
-            ServerType::Neoforge,
+            ServerSoftware::Neoforge,
             ServerTypeInfo {
                 name: "NeoForge".into(),
                 icon: compact_str::format_compact!("{}/icons/neoforge.png", env.s3_url),
@@ -589,7 +941,7 @@ fn default_type_infos(env: &crate::env::Env) -> IndexMap<ServerType, ServerTypeI
             },
         ),
         (
-            ServerType::Mohist,
+            ServerSoftware::Mohist,
             ServerTypeInfo {
                 name: "Mohist".into(),
                 icon: compact_str::format_compact!("{}/icons/mohist.png", env.s3_url),
@@ -608,7 +960,7 @@ fn default_type_infos(env: &crate::env::Env) -> IndexMap<ServerType, ServerTypeI
             },
         ),
         (
-            ServerType::Arclight,
+            ServerSoftware::Arclight,
             ServerTypeInfo {
                 name: "Arclight".into(),
                 icon: compact_str::format_compact!("{}/icons/arclight.png", env.s3_url),
@@ -627,7 +979,7 @@ fn default_type_infos(env: &crate::env::Env) -> IndexMap<ServerType, ServerTypeI
             },
         ),
         (
-            ServerType::Sponge,
+            ServerSoftware::Sponge,
             ServerTypeInfo {
                 name: "Sponge".into(),
                 icon: compact_str::format_compact!("{}/icons/sponge.png", env.s3_url),
@@ -646,7 +998,7 @@ fn default_type_infos(env: &crate::env::Env) -> IndexMap<ServerType, ServerTypeI
             },
         ),
         (
-            ServerType::Leaves,
+            ServerSoftware::Leaves,
             ServerTypeInfo {
                 name: "Leaves".into(),
                 icon: compact_str::format_compact!("{}/icons/leaves.png", env.s3_url),
@@ -665,7 +1017,7 @@ fn default_type_infos(env: &crate::env::Env) -> IndexMap<ServerType, ServerTypeI
             },
         ),
         (
-            ServerType::Canvas,
+            ServerSoftware::Canvas,
             ServerTypeInfo {
                 name: "Canvas".into(),
                 icon: compact_str::format_compact!("{}/icons/canvas.png", env.s3_url),
@@ -684,7 +1036,7 @@ fn default_type_infos(env: &crate::env::Env) -> IndexMap<ServerType, ServerTypeI
             },
         ),
         (
-            ServerType::Aspaper,
+            ServerSoftware::Aspaper,
             ServerTypeInfo {
                 name: "ASPaper".into(),
                 icon: compact_str::format_compact!("{}/icons/aspaper.png", env.s3_url),
@@ -703,7 +1055,7 @@ fn default_type_infos(env: &crate::env::Env) -> IndexMap<ServerType, ServerTypeI
             },
         ),
         (
-            ServerType::LegacyFabric,
+            ServerSoftware::LegacyFabric,
             ServerTypeInfo {
                 name: "Legacy Fabric".into(),
                 icon: compact_str::format_compact!("{}/icons/legacy_fabric.png", env.s3_url),
@@ -722,7 +1074,7 @@ fn default_type_infos(env: &crate::env::Env) -> IndexMap<ServerType, ServerTypeI
             },
         ),
         (
-            ServerType::LoohpLimbo,
+            ServerSoftware::LoohpLimbo,
             ServerTypeInfo {
                 name: "LooHP Limbo".into(),
                 icon: compact_str::format_compact!("{}/icons/loohp_limbo.png", env.s3_url),
@@ -741,7 +1093,7 @@ fn default_type_infos(env: &crate::env::Env) -> IndexMap<ServerType, ServerTypeI
             },
         ),
         (
-            ServerType::Nanolimbo,
+            ServerSoftware::Nanolimbo,
             ServerTypeInfo {
                 name: "NanoLimbo".into(),
                 icon: compact_str::format_compact!("{}/icons/nanolimbo.png", env.s3_url),
@@ -760,7 +1112,7 @@ fn default_type_infos(env: &crate::env::Env) -> IndexMap<ServerType, ServerTypeI
             },
         ),
         (
-            ServerType::Divinemc,
+            ServerSoftware::Divinemc,
             ServerTypeInfo {
                 name: "DivineMC".into(),
                 icon: compact_str::format_compact!("{}/icons/divinemc.png", env.s3_url),
@@ -779,7 +1131,7 @@ fn default_type_infos(env: &crate::env::Env) -> IndexMap<ServerType, ServerTypeI
             },
         ),
         (
-            ServerType::Magma,
+            ServerSoftware::Magma,
             ServerTypeInfo {
                 name: "Magma".into(),
                 icon: compact_str::format_compact!("{}/icons/magma.png", env.s3_url),
@@ -798,7 +1150,7 @@ fn default_type_infos(env: &crate::env::Env) -> IndexMap<ServerType, ServerTypeI
             },
         ),
         (
-            ServerType::Leaf,
+            ServerSoftware::Leaf,
             ServerTypeInfo {
                 name: "Leaf".into(),
                 icon: compact_str::format_compact!("{}/icons/leaf.png", env.s3_url),
@@ -817,7 +1169,7 @@ fn default_type_infos(env: &crate::env::Env) -> IndexMap<ServerType, ServerTypeI
             },
         ),
         (
-            ServerType::VelocityCtd,
+            ServerSoftware::VelocityCtd,
             ServerTypeInfo {
                 name: "Velocity-CTD".into(),
                 icon: compact_str::format_compact!("{}/icons/velocity_ctd.png", env.s3_url),
@@ -836,7 +1188,7 @@ fn default_type_infos(env: &crate::env::Env) -> IndexMap<ServerType, ServerTypeI
             },
         ),
         (
-            ServerType::Youer,
+            ServerSoftware::Youer,
             ServerTypeInfo {
                 name: "Youer".into(),
                 icon: compact_str::format_compact!("{}/icons/youer.png", env.s3_url),
@@ -855,7 +1207,7 @@ fn default_type_infos(env: &crate::env::Env) -> IndexMap<ServerType, ServerTypeI
             },
         ),
         (
-            ServerType::Pluto,
+            ServerSoftware::Pluto,
             ServerTypeInfo {
                 name: "Pluto".into(),
                 icon: compact_str::format_compact!("{}/icons/pluto.png", env.s3_url),
@@ -866,6 +1218,63 @@ fn default_type_infos(env: &crate::env::Env) -> IndexMap<ServerType, ServerTypeI
                 description: "Fork of Pufferfish/Paper with some optimisation and feature patches.".into(),
                 categories: vec!["plugins".into()],
                 compatibility: vec!["paper".into()],
+                builds: 0,
+                versions: ServerTypeVersions {
+                    minecraft: 0,
+                    project: 0,
+                },
+            },
+        ),
+        (
+            ServerSoftware::Bedrock,
+            ServerTypeInfo {
+                name: "Bedrock".into(),
+                icon: compact_str::format_compact!("{}/icons/bedrock.png", env.s3_url),
+                color: "#909090".into(),
+                homepage: "https://www.minecraft.net/en-us/download/server/bedrock".into(),
+                deprecated: false,
+                experimental: false,
+                description: "The official Minecraft: Bedrock Edition server software.".into(),
+                categories: vec![],
+                compatibility: vec![],
+                builds: 0,
+                versions: ServerTypeVersions {
+                    minecraft: 0,
+                    project: 0,
+                },
+            },
+        ),
+        (
+            ServerSoftware::Powernukkitx,
+            ServerTypeInfo {
+                name: "PowerNukkitX".into(),
+                icon: compact_str::format_compact!("{}/icons/powernukkitx.png", env.s3_url),
+                color: "#5865F2".into(),
+                homepage: "https://powernukkitx.org".into(),
+                deprecated: false,
+                experimental: false,
+                description: "A Minecraft: Bedrock Edition server written in Java with vanilla features and a plugin API.".into(),
+                categories: vec![],
+                compatibility: vec![],
+                builds: 0,
+                versions: ServerTypeVersions {
+                    minecraft: 0,
+                    project: 0,
+                },
+            },
+        ),
+        (
+            ServerSoftware::Pocketmine,
+            ServerTypeInfo {
+                name: "PocketMine-MP".into(),
+                icon: compact_str::format_compact!("{}/icons/pocketmine.png", env.s3_url),
+                color: "#E8A33D".into(),
+                homepage: "https://axolotl-pm.org".into(),
+                deprecated: false,
+                experimental: false,
+                description: "A Minecraft: Bedrock Edition server written in PHP with a plugin API, builds after 5.44.3 come from the Axolotl-PM fork.".into(),
+                categories: vec![],
+                compatibility: vec![],
                 builds: 0,
                 versions: ServerTypeVersions {
                     minecraft: 0,

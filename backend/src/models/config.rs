@@ -1,4 +1,5 @@
-use super::r#type::ServerType;
+use super::r#type::{ServerSoftware, ServerType, V4_SOFTWARE};
+use crate::prelude::IteratorExtension;
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use sqlx::{Row, prelude::Type};
@@ -33,6 +34,8 @@ impl Display for Format {
         )
     }
 }
+
+pub const V3_MAX_CONFIG_SIZE: usize = 128 * 1024;
 
 pub const V3_CONFIG_TYPES: [ServerType; 21] = [
     ServerType::Arclight,
@@ -485,6 +488,195 @@ pub static CONFIGS: LazyLock<IndexMap<&'static str, Config>> = LazyLock::new(|| 
         ),
     ])
 });
+
+#[derive(ToSchema, Serialize, Deserialize, Type, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+#[schema(title = "ConfigFormatV4", rename_all = "lowercase")]
+#[sqlx(type_name = "format", rename_all = "UPPERCASE")]
+pub enum ApiFormatV4 {
+    Properties,
+    Yaml,
+    Conf,
+    Toml,
+    Json5,
+}
+
+#[derive(ToSchema, Serialize, Deserialize)]
+#[schema(title = "ConfigStatsV4")]
+pub struct ApiConfigStatsV4 {
+    pub uuid: uuid::Uuid,
+
+    pub software: ServerSoftware,
+    pub used_by: Vec<ServerSoftware>,
+    pub format: ApiFormatV4,
+    pub location: compact_str::CompactString,
+
+    pub builds: u64,
+    pub values: u64,
+}
+
+impl ApiConfigStatsV4 {
+    pub async fn all(
+        database: &crate::database::Database,
+        cache: &crate::cache::Cache,
+    ) -> Result<Vec<Self>, anyhow::Error> {
+        cache
+            .cached("config_stats::v4", 3600, || async {
+                let rows = sqlx::query(
+                    r#"
+                    WITH build_data AS (
+                        SELECT
+                            config_id,
+                            SUM(builds)::bigint AS builds,
+                            ARRAY_AGG(type ORDER BY ARRAY_POSITION($1, type)) AS used_by
+                        FROM (
+                            SELECT build_configs.config_id, builds.type, COUNT(*) AS builds
+                            FROM build_configs
+                            INNER JOIN builds ON builds.id = build_configs.build_id
+                            WHERE builds.type = ANY($1) AND NOT builds.retracted
+                            GROUP BY build_configs.config_id, builds.type
+                        ) AS x
+                        GROUP BY config_id
+                    ),
+                    value_data AS (
+                        SELECT config_id, COUNT(*) AS values
+                        FROM config_values
+                        GROUP BY config_id
+                    )
+                    SELECT
+                        configs.uuid,
+                        configs.type,
+                        COALESCE(build_data.used_by, '{}') AS used_by,
+                        configs.format,
+                        configs.location,
+                        COALESCE(build_data.builds, 0) AS builds,
+                        COALESCE(value_data.values, 0) AS values
+                    FROM configs
+                    LEFT JOIN build_data ON build_data.config_id = configs.id
+                    LEFT JOIN value_data ON value_data.config_id = configs.id
+                    WHERE configs.type = ANY($1)
+                    ORDER BY configs.location COLLATE "C", ARRAY_POSITION($1, configs.type)
+                    "#,
+                )
+                .bind(&V4_SOFTWARE[..])
+                .fetch_all(database.read())
+                .await?;
+
+                rows.into_iter()
+                    .map(|row| {
+                        Ok::<_, anyhow::Error>(Self {
+                            uuid: row.try_get("uuid")?,
+                            software: row.try_get("type")?,
+                            used_by: row.try_get("used_by")?,
+                            format: row.try_get("format")?,
+                            location: row.try_get("location")?,
+                            builds: row.try_get::<i64, _>("builds")? as u64,
+                            values: row.try_get::<i64, _>("values")? as u64,
+                        })
+                    })
+                    .try_collect_vec()
+            })
+            .await
+    }
+}
+
+#[derive(ToSchema, Serialize, Deserialize)]
+#[schema(title = "ConfigUsageV4")]
+pub struct ApiConfigUsageV4 {
+    pub software: ServerSoftware,
+    pub versions: Vec<compact_str::CompactString>,
+    pub builds: u64,
+}
+
+#[derive(ToSchema, Serialize)]
+#[schema(title = "ConfigMatchV4")]
+pub struct ApiConfigMatchV4 {
+    pub config_uuid: uuid::Uuid,
+    pub value_uuid: uuid::Uuid,
+
+    pub location: compact_str::CompactString,
+    pub software: ServerSoftware,
+    pub format: ApiFormatV4,
+    pub value: String,
+
+    pub similarity: f64,
+    pub found_in: Vec<ApiConfigUsageV4>,
+}
+
+impl ApiConfigMatchV4 {
+    pub async fn load(
+        database: &crate::database::Database,
+        cache: &crate::cache::Cache,
+        found: crate::configs::ConfigMatch,
+    ) -> Result<Self, anyhow::Error> {
+        let (value, found_in) = cache
+            .cached(
+                &format!("config_value::{}::v4", found.value_uuid),
+                3600,
+                || async {
+                    let value: String =
+                        sqlx::query_scalar("SELECT value FROM config_values WHERE uuid = $1")
+                            .bind(found.value_uuid)
+                            .fetch_one(database.read())
+                            .await?;
+
+                    let rows = sqlx::query(
+                        r#"
+                        SELECT
+                            type,
+                            ARRAY_AGG(version ORDER BY version_created DESC, version DESC) AS versions,
+                            SUM(builds)::bigint AS builds
+                        FROM (
+                            SELECT
+                                builds.type,
+                                COALESCE(builds.version_id, builds.bedrock_version_id, builds.project_version_id) AS version,
+                                COALESCE(minecraft_versions.created, bedrock_versions.created, MIN(builds.created)) AS version_created,
+                                COUNT(*) AS builds
+                            FROM config_values
+                            INNER JOIN build_configs ON build_configs.config_value_id = config_values.id
+                            INNER JOIN builds ON builds.id = build_configs.build_id
+                            LEFT JOIN minecraft_versions ON minecraft_versions.id = builds.version_id
+                            LEFT JOIN bedrock_versions ON bedrock_versions.id = builds.bedrock_version_id
+                            WHERE config_values.uuid = ANY($1) AND builds.type = ANY($2) AND NOT builds.retracted
+                            GROUP BY builds.type, version, minecraft_versions.created, bedrock_versions.created
+                        ) AS x
+                        GROUP BY type
+                        ORDER BY ARRAY_POSITION($2, type)
+                        "#,
+                    )
+                    .bind(&found.value_uuids)
+                    .bind(&V4_SOFTWARE[..])
+                    .fetch_all(database.read())
+                    .await?;
+
+                    let found_in = rows
+                        .into_iter()
+                        .map(|row| {
+                            Ok::<_, anyhow::Error>(ApiConfigUsageV4 {
+                                software: row.try_get("type")?,
+                                versions: row.try_get("versions")?,
+                                builds: row.try_get::<i64, _>("builds")? as u64,
+                            })
+                        })
+                        .try_collect_vec()?;
+
+                    Ok::<_, anyhow::Error>((value, found_in))
+                },
+            )
+            .await?;
+
+        Ok(Self {
+            config_uuid: found.config.uuid,
+            value_uuid: found.value_uuid,
+            location: found.config.location.clone(),
+            software: found.config.software,
+            format: found.config.format,
+            value,
+            similarity: (found.similarity * 10000.0).round() / 10000.0,
+            found_in,
+        })
+    }
+}
 
 #[derive(ToSchema, Serialize)]
 #[schema(title = "ConfigStatsV3")]

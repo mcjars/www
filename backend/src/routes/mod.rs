@@ -68,6 +68,7 @@ pub struct AppState {
     pub clickhouse: Arc<crate::clickhouse::Clickhouse>,
     pub cache: Arc<crate::cache::Cache>,
     pub requests: crate::requests::RequestLogger,
+    pub configs: crate::configs::ConfigIndex,
     pub files: crate::files::FileCache,
     pub nodes: crate::nodes::NodeClient,
     pub env: Arc<crate::env::Env>,

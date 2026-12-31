@@ -101,6 +101,62 @@ impl<T: Serialize> Pagination<T> {
     }
 }
 
+impl<T: Serialize + DeserializeOwned + Send> Pagination<T> {
+    const CHUNK_SIZE: i64 = 200;
+
+    /// Cuts the requested page out of cached chunks, so that all page sizes share the same cache entries.
+    ///
+    /// `fetch` receives the page and items per page to load.
+    pub async fn cached<F, Fut>(
+        cache: &crate::cache::Cache,
+        key: &str,
+        ttl: u64,
+        page: i64,
+        per_page: i64,
+        fetch: F,
+    ) -> Result<Self, anyhow::Error>
+    where
+        F: Fn(i64, i64) -> Fut,
+        Fut: Future<Output = Result<Self, anyhow::Error>>,
+    {
+        let start = (page - 1).saturating_mul(per_page);
+        let first = start / Self::CHUNK_SIZE;
+        let last = start.saturating_add(per_page - 1) / Self::CHUNK_SIZE;
+
+        let mut chunk = cache
+            .cached(&format!("{key}::chunk::{first}"), ttl, || {
+                fetch(first + 1, Self::CHUNK_SIZE)
+            })
+            .await?;
+
+        for index in first + 1..=last {
+            if chunk.total <= index * Self::CHUNK_SIZE {
+                break;
+            }
+
+            let next: Self = cache
+                .cached(&format!("{key}::chunk::{index}"), ttl, || {
+                    fetch(index + 1, Self::CHUNK_SIZE)
+                })
+                .await?;
+
+            chunk.data.extend(next.data);
+        }
+
+        Ok(Self {
+            total: chunk.total,
+            per_page,
+            page,
+            data: chunk
+                .data
+                .into_iter()
+                .skip((start % Self::CHUNK_SIZE) as usize)
+                .take(per_page as usize)
+                .collect(),
+        })
+    }
+}
+
 pub trait BaseModel: Serialize + DeserializeOwned {
     fn columns(
         prefix: Option<&str>,

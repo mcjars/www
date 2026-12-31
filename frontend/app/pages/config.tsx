@@ -2,34 +2,19 @@ import { FileText, FolderOpen } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import apiGetConfigs, { ConfigItem } from '~/api/configs/index.ts';
-import apiGetTypes from '~/api/types.ts';
+import apiGetSoftware from '~/api/software.ts';
+import SoftwareIcon from '~/components/software-icon.tsx';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '~/components/ui/accordion.tsx';
 import { Badge } from '~/components/ui/badge.tsx';
 import { Card } from '~/components/ui/card.tsx';
 import { Skeleton } from '~/components/ui/skeleton.tsx';
-
-type KnownType = {
-  identifier: string;
-  name: string;
-  icon: string;
-  builds: number;
-};
 
 type TreeNode = {
   folders: Record<string, TreeNode>;
   files: ConfigItem[];
 };
 
-const normalizeTypeId = (value?: string) => (value ?? '').trim().toUpperCase();
 const normalizeLocation = (value?: string) => (value ?? '').trim().replace(/\/+/g, '/');
-
-const getConfigTypeIds = (config: ConfigItem): string[] => {
-  const fromTypes = Array.isArray(config.types) ? config.types : [];
-  const fallback = typeof config.type === 'string' && config.type ? [config.type] : [];
-  const raw = fromTypes.length > 0 ? fromTypes : fallback;
-
-  return Array.from(new Set(raw.map((value) => normalizeTypeId(value)).filter(Boolean)));
-};
 
 const buildTree = (list: ConfigItem[]) => {
   const root: TreeNode = { folders: {}, files: [] };
@@ -161,7 +146,7 @@ const renderTreeNode = (node: TreeNode, depth: number, path: string, setSelected
                 </div>
 
                 <div className={'shrink-0 flex items-center gap-2'}>
-                  <Badge variant={'outline'}>{config.format}</Badge>
+                  <Badge variant={'outline'}>{config.format.toUpperCase()}</Badge>
                   <Badge variant={'secondary'}>{config.values} values</Badge>
                 </div>
               </div>
@@ -174,29 +159,19 @@ const renderTreeNode = (node: TreeNode, depth: number, path: string, setSelected
 };
 
 export default function PageConfig() {
-  const { data: types } = useQuery({ queryKey: ['types'], queryFn: () => apiGetTypes() });
+  const { data: software } = useQuery({ queryKey: ['software'], queryFn: () => apiGetSoftware() });
 
   const { data: configs } = useQuery({ queryKey: ['configs'], queryFn: () => apiGetConfigs() });
 
   const [, setSelected] = useState<ConfigItem | null>(null); // 'selected' unused for now; keep setter for future drawer
 
-  const orderedTypes = useMemo<KnownType[]>(
-    () => Object.entries(types ?? {}).flatMap(([, group]) => group as KnownType[]),
-    [types],
-  );
-
   const typeTrees = useMemo(() => {
     const grouped: Record<string, ConfigItem[]> = {};
-    const seenByType: Record<string, Set<string>> = {};
 
     for (const config of configs ?? []) {
-      for (const typeId of getConfigTypeIds(config)) {
-        grouped[typeId] = grouped[typeId] ?? [];
-        seenByType[typeId] = seenByType[typeId] ?? new Set<string>();
-        if (seenByType[typeId].has(config.uuid)) continue;
-
-        seenByType[typeId].add(config.uuid);
-        grouped[typeId].push(config);
+      for (const id of new Set([config.software, ...config.used_by])) {
+        grouped[id] = grouped[id] ?? [];
+        grouped[id].push(config);
       }
     }
 
@@ -207,8 +182,6 @@ export default function PageConfig() {
 
     return trees;
   }, [configs]);
-
-  const defaultOpenTypes = useMemo(() => orderedTypes.map((type) => normalizeTypeId(type.identifier)), [orderedTypes]);
 
   return (
     <div>
@@ -221,7 +194,7 @@ export default function PageConfig() {
         </div>
       </div>
 
-      {!configs || !types ? (
+      {!configs || !software ? (
         <div className={'w-full'}>
           <Skeleton className={'mb-2 h-16 w-full rounded-xl'} />
           <Skeleton className={'mb-2 h-16 w-full rounded-xl'} />
@@ -229,19 +202,18 @@ export default function PageConfig() {
           <Skeleton className={'mb-2 h-16 w-full rounded-xl'} />
         </div>
       ) : (
-        <Accordion type={'multiple'} defaultValue={defaultOpenTypes} className={'w-full'}>
-          {orderedTypes.map((type) => {
-            const typeId = normalizeTypeId(type.identifier);
-            const tree = typeTrees[typeId] ?? { folders: {}, files: [] };
+        <Accordion type={'multiple'} defaultValue={software.map(({ id }) => id)} className={'w-full'}>
+          {software.map((type) => {
+            const tree = typeTrees[type.id] ?? { folders: {}, files: [] };
             const fileCount = getNodeFileCount(tree);
 
             return (
-              <Card key={type.identifier} className={'mb-2 overflow-hidden p-0'}>
-                <AccordionItem value={typeId} className={'border-none'}>
+              <Card key={type.id} className={'mb-2 overflow-hidden p-0'}>
+                <AccordionItem value={type.id} className={'border-none'}>
                   <AccordionTrigger className={'px-4 py-0 hover:no-underline'}>
                     <div className={'flex w-full items-center justify-between gap-3 mb-2 mt-2'}>
                       <div className={'flex min-w-0 items-center gap-3'}>
-                        <img src={type.icon} alt={type.name} className={'h-10 w-10 rounded-md'} />
+                        <SoftwareIcon icon={type.icon} name={type.name} className={'h-10 w-10 rounded-md'} />
                         <div className={'min-w-0'}>
                           <p className={'truncate font-bold'}>{type.name}</p>
                         </div>
@@ -254,7 +226,7 @@ export default function PageConfig() {
                   </AccordionTrigger>
 
                   <AccordionContent className={'border-t px-2 py-2'}>
-                    <div className={'space-y-1'}>{renderTreeNode(tree, 0, typeId, setSelected)}</div>
+                    <div className={'space-y-1'}>{renderTreeNode(tree, 0, type.id, setSelected)}</div>
                   </AccordionContent>
                 </AccordionItem>
               </Card>
@@ -282,7 +254,7 @@ export default function PageConfig() {
 								<p className={"text-sm"}><strong>Format:</strong> {selected.format}</p>
 								<p className={"text-sm"}><strong>Builds:</strong> {selected.builds}</p>
 								<p className={"text-sm"}><strong>Values:</strong> {selected.values}</p>
-								<p className={"text-sm"}><strong>Types:</strong> {getConfigTypeIds(selected).join(", ") || "Unknown"}</p>
+								<p className={"text-sm"}><strong>Types:</strong> {selected.used_by.join(", ") || "Unknown"}</p>
 							</>
 						) : null}
 					</div>

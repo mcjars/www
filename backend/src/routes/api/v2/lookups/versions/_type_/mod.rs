@@ -5,7 +5,7 @@ mod history;
 
 mod get {
     use crate::{
-        models::r#type::ServerType,
+        models::r#type::{ServerSoftware, ServerType},
         response::{ApiResponse, ApiResponseResult},
         routes::GetState,
     };
@@ -43,7 +43,7 @@ mod get {
         let versions = state
             .cache
             .cached(&format!("lookups::versions::{type}"), 10800, || async {
-                let column = r#type.version_axis().column();
+                let column = ServerSoftware::from(r#type).version_axis().column();
 
                 let data = sqlx::query(sqlx::AssertSqlSafe(format!(
                     r#"

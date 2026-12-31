@@ -3,19 +3,18 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 
 mod get {
     use crate::{
-        models::{build::Build, r#type::ServerType},
+        models::version::MinifiedVersionStats,
         response::{ApiResponse, ApiResponseResult},
         routes::{ApiError, GetState},
     };
     use axum::{extract::Path, http::StatusCode};
-    use indexmap::IndexMap;
     use serde::Serialize;
     use utoipa::ToSchema;
 
     #[derive(ToSchema, Serialize)]
     struct Response {
         success: bool,
-        builds: IndexMap<ServerType, Vec<Build>>,
+        version: MinifiedVersionStats,
     }
 
     #[utoipa::path(get, path = "/", responses(
@@ -28,41 +27,23 @@ mod get {
             example = "1.17.1",
         ),
     ))]
-    #[deprecated]
     pub async fn route(state: GetState, Path(version): Path<String>) -> ApiResponseResult {
-        let data = state
-            .cache
-            .cached(&format!("version::{version}::builds"), 1800, || async {
-                let data = Build::all_by_minecraft_version(&state.database, &version).await?;
+        let data = MinifiedVersionStats::by_id(&state.database, &state.cache, &version).await?;
 
-                let mut builds = IndexMap::new();
-                for r#type in ServerType::variants(&state.env) {
-                    builds.insert(r#type, vec![]);
-                }
-
-                for build in data {
-                    builds[&build.r#type].push(build);
-                }
-
-                Ok::<_, anyhow::Error>(builds)
-            })
-            .await?;
-
-        if data.is_empty() {
-            ApiResponse::error("build not found")
-                .with_status(StatusCode::NOT_FOUND)
-                .ok()
-        } else {
+        if let Some(data) = data {
             ApiResponse::new_serialized(Response {
                 success: true,
-                builds: data,
+                version: data,
             })
             .ok()
+        } else {
+            ApiResponse::error("version not found")
+                .with_status(StatusCode::NOT_FOUND)
+                .ok()
         }
     }
 }
 
-#[allow(deprecated)]
 pub fn router(state: &State) -> OpenApiRouter<State> {
     OpenApiRouter::new()
         .routes(routes!(get::route))

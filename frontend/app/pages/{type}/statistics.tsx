@@ -9,17 +9,33 @@ import apiGetTypeVersionLookupsMonth from '~/api/lookups/version/month.ts';
 import apiGetTypeRequestsAllTime from '~/api/requests/type/all-time.ts';
 import apiGetTypeRequestsMonth from '~/api/requests/type/month.ts';
 import apiGetTypeStats from '~/api/requests/type/stats.ts';
+import apiGetSoftware from '~/api/software.ts';
 import { Card } from '~/components/ui/card.tsx';
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '~/components/ui/chart.tsx';
 import { SearchableSelect } from '~/components/searchable-select.tsx';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select.tsx';
 import { Skeleton } from '~/components/ui/skeleton.tsx';
 import MonthPicker from '~/components/month-picker.tsx';
-import { mergeLessThanPercent } from '~/lib/utils.ts';
+import { isSameTypeId, mergeLessThanPercent } from '~/lib/utils.ts';
 
-export default function PageTypeRequestStatistics() {
+export default function PageTypeStatistics() {
   const { type = '' } = useParams<{ type: string }>();
 
+  const { data: software, isPending } = useQuery({ queryKey: ['software'], queryFn: () => apiGetSoftware() });
+  const typeData = software?.find((entry) => isSameTypeId(entry.id, type));
+
+  if (isPending) return null;
+
+  if (typeData?.kind === 'server_bedrock') {
+    return (
+      <Card className={'p-6 text-sm text-muted-foreground'}>There are no statistics for {typeData.name} yet.</Card>
+    );
+  }
+
+  return <TypeRequestStatistics type={type} />;
+}
+
+function TypeRequestStatistics({ type }: { type: string }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const setParams = useCallback(
     (entries: Record<string, string | number | null | undefined>) => {

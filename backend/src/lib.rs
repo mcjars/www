@@ -1,5 +1,6 @@
 pub mod cache;
 pub mod clickhouse;
+pub mod configs;
 pub mod database;
 pub mod deserialize;
 pub mod env;

@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import { useWebSocketData } from '~/hooks/use-websocket.ts';
 import { useQuery } from '@tanstack/react-query';
-import apiGetTypes from '~/api/types.ts';
+import apiGetSoftware from '~/api/software.ts';
+import SoftwareIcon from '~/components/software-icon.tsx';
 import { Badge } from '~/components/ui/badge.tsx';
 import { Card } from '~/components/ui/card.tsx';
 import { Skeleton } from '~/components/ui/skeleton.tsx';
@@ -22,9 +23,8 @@ type WebSocketEvent = {
 export default function PageJobStatus() {
   const { data: lastJsonMessage } = useWebSocketData<WebSocketEvent>(`wss://backend.mcjars.app/api/jobs/ws`);
 
-  const { data: types } = useQuery({ queryKey: ['types'], queryFn: () => apiGetTypes() });
+  const { data: knownTypes = [] } = useQuery({ queryKey: ['software'], queryFn: () => apiGetSoftware() });
 
-  const knownTypes = useMemo(() => Object.values(types ?? {}).flat(), [types]);
   const normalizeType = (value: string) => value.trim().toUpperCase();
 
   const entries = useMemo(() => {
@@ -34,7 +34,7 @@ export default function PageJobStatus() {
     const indexByType = new Map(jobsByType.map((entry) => [normalizeType(entry[0]), entry]));
 
     const knownOrdered = knownTypes
-      .map((knownType) => indexByType.get(normalizeType(knownType.identifier)))
+      .map((knownType) => indexByType.get(normalizeType(knownType.id)))
       .filter((entry): entry is [string, WebSocketEvent['jobs'][string]] => Boolean(entry));
 
     const knownKeys = new Set(knownOrdered.map(([type]) => normalizeType(type)));
@@ -43,8 +43,7 @@ export default function PageJobStatus() {
     return [...knownOrdered, ...unknown];
   }, [lastJsonMessage, knownTypes]);
 
-  const getTypeData = (type: string) =>
-    knownTypes.find((entry) => normalizeType(entry.identifier) === normalizeType(type));
+  const getTypeData = (type: string) => knownTypes.find((entry) => normalizeType(entry.id) === normalizeType(type));
 
   return (
     <div className={'w-full flex flex-col items-center'}>
@@ -63,12 +62,12 @@ export default function PageJobStatus() {
           {entries.map(([type, status]) => {
             const typeData = getTypeData(type);
             const displayName = typeData?.name ?? type.replace(/_/g, ' ');
-            const icon = typeData?.icon ?? `https://s3.mcjars.app/icons/${type.toLowerCase()}.png`;
+            const icon = typeData?.icon ?? [`https://s3.mcjars.app/icons/${type.toLowerCase()}.png`];
 
             return (
               <Card key={type} className={'w-full h-16 mb-2 p-4 flex flex-row justify-between items-center'}>
                 <div className={'flex flex-row items-center'}>
-                  <img src={icon} alt={displayName} className={'w-10 h-10 rounded-md'} />
+                  <SoftwareIcon icon={icon} name={displayName} className={'w-10 h-10 rounded-md'} />
                   <div className={'flex flex-col ml-4 justify-center'}>
                     <p className={'font-bold'}>{type}</p>
                     <p className={'text-xs'}>

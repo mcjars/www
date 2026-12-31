@@ -258,6 +258,24 @@ type Config = typeof configs[string]
 			format: 'JSON5',
 			aliases: ['config/default/permissions.json']
 		}
+	},
+	POWERNUKKITX: {
+		'pnx.yml': {
+			type: 'POWERNUKKITX',
+			format: 'YAML',
+			aliases: ['pnx.yml']
+		}
+	},
+	POCKETMINE: {
+		'server.properties': {
+			type: 'POCKETMINE',
+			format: 'PROPERTIES',
+			aliases: ['server.properties']
+		}, 'pocketmine.yml': {
+			type: 'POCKETMINE',
+			format: 'YAML',
+			aliases: ['pocketmine.yml']
+		}
 	}
 }
 

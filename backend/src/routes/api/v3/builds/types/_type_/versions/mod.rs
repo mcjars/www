@@ -64,7 +64,15 @@ mod get {
                 .ok();
         }
 
-        let data = Version::all(&state.database, &state.cache, r#type).await?;
+        let data = Version::all_with_pagination(
+            &state.database,
+            &state.cache,
+            r#type,
+            params.page,
+            params.per_page,
+            params.search.as_deref(),
+        )
+        .await?;
 
         *request_data.lock().unwrap() = json!({
             "type": "builds",
@@ -73,35 +81,10 @@ mod get {
             }
         });
 
-        let mut paginated = crate::models::Pagination {
-            total: 0,
-            per_page: params.per_page,
-            page: params.page,
-            data: Vec::new(),
-        };
-
-        let mut skipped = 0;
-        for (id, version) in data.into_iter().rev() {
-            if let Some(search) = &params.search
-                && !id.contains(search.as_str())
-            {
-                continue;
-            }
-
-            paginated.total += 1;
-
-            if skipped < (paginated.page - 1) * paginated.per_page {
-                skipped += 1;
-                continue;
-            }
-
-            if paginated.data.len() as i64 >= paginated.per_page {
-                continue;
-            }
-
+        let data = data.map(|(id, version)| {
             let version = version.into_api_version_v3(id);
 
-            paginated.data.push(json!({
+            json!({
                 "id": version.id,
                 "type": version.r#type,
                 "supported": version.supported,
@@ -109,11 +92,11 @@ mod get {
                 "builds": version.builds,
                 "created": version.created,
                 "latest": crate::utils::extract_fields(version.latest, &params.fields),
-            }));
-        }
+            })
+        });
 
         ApiResponse::new_serialized(json!({
-            "versions": paginated,
+            "versions": data,
         }))
         .ok()
     }

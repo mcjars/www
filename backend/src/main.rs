@@ -1,5 +1,5 @@
 use api::{
-    models::r#type::ServerType,
+    models::r#type::{ServerSoftware, ServerType, V4_SOFTWARE, VersionAxis},
     response::{ApiResponse, ApiResponseResult},
     routes::{ApiError, ApiErrorV3, GetState},
 };
@@ -97,6 +97,10 @@ fn handle_panic(_err: Box<dyn std::any::Any + Send + 'static>) -> Response<Body>
         .unwrap()
 }
 
+fn is_v3_or_later(path: &str) -> bool {
+    path.starts_with("/api/v3/") || path.starts_with("/api/v4/")
+}
+
 async fn handle_request(req: Request<Body>, next: Next) -> Result<Response, StatusCode> {
     let ip = api::utils::extract_ip(req.headers())
         .map(|ip| ip.to_string())
@@ -111,7 +115,7 @@ async fn handle_request(req: Request<Body>, next: Next) -> Result<Response, Stat
     );
 
     Ok(api::response::IS_V3
-        .scope(req.uri().path().starts_with("/api/v3/"), async {
+        .scope(is_v3_or_later(req.uri().path()), async {
             api::response::ACCEPT_HEADER
                 .scope(api::response::accept_from_headers(req.headers()), async {
                     next.run(req).await
@@ -122,7 +126,7 @@ async fn handle_request(req: Request<Body>, next: Next) -> Result<Response, Stat
 }
 
 async fn handle_postprocessing(req: Request, next: Next) -> Result<Response, StatusCode> {
-    let is_v3 = req.uri().path().starts_with("/api/v3/");
+    let is_v3 = is_v3_or_later(req.uri().path());
     let if_none_match = req.headers().get("If-None-Match").cloned();
     let mut response = next.run(req).await;
 
@@ -255,6 +259,7 @@ async fn main() {
             clickhouse.clone(),
             cache.clone(),
         ),
+        configs: api::configs::ConfigIndex::new(database.clone()),
         files: api::files::FileCache::new(database.clone(), env.clone()).await,
         nodes: api::nodes::NodeClient::new(database.clone(), env.clone()),
         env,
@@ -461,57 +466,60 @@ async fn main() {
 
                 render_page(SPA_FALLBACK, meta, &state)
             }))
-            .route("/{type}/versions", get(|state: GetState, Path::<ServerType>(r#type)| async move {
-                let types = ServerType::all(&state.database, &state.cache, &state.env).await?;
-                let data = types
-                    .iter()
-                    .find(|(k, _)| **k == r#type)
-                    .unwrap();
+            .route("/{type}/versions", get(|state: GetState, Path::<ServerSoftware>(software)| async move {
+                let r#type = software.type_name();
+                let name = &software.infos(&state.env).name;
 
-                let builds = data.1.builds;
-                let versions = if data.1.versions.minecraft == 0 {
-                    data.1.versions.project
-                } else {
-                    data.1.versions.minecraft
-                };
+                let all = ServerSoftware::all(&state.database, &state.cache, &state.env).await?;
+                let (builds, versions) = all
+                    .into_iter()
+                    .find(|data| data.id == software)
+                    .map(|data| (data.builds, match software.version_axis() {
+                        VersionAxis::Minecraft => data.versions.minecraft,
+                        VersionAxis::Project => data.versions.project,
+                        VersionAxis::Bedrock => data.versions.bedrock,
+                    }))
+                    .unwrap_or_default();
 
                 let meta = Vec::from([
-                    ("description", format!("Download the latest {} server builds with ease. Browse {} builds for {} different versions on our website. Not affiliated with Mojang AB.", data.1.name, builds, versions).to_string()),
-                    ("og:description", format!("Download the latest {} server builds with ease. Browse {} builds for {} different versions on our website. Not affiliated with Mojang AB.", data.1.name, builds, versions).to_string()),
-                    ("og:title", format!("MCJars | {} Versions", data.1.name).to_string()),
-                    ("og:image", format!("{}/icons/{}.png", state.env.s3_url, r#type.to_string().to_lowercase())),
+                    ("description", format!("Download the latest {} server builds with ease. Browse {} builds for {} different versions on our website. Not affiliated with Mojang AB.", name, builds, versions).to_string()),
+                    ("og:description", format!("Download the latest {} server builds with ease. Browse {} builds for {} different versions on our website. Not affiliated with Mojang AB.", name, builds, versions).to_string()),
+                    ("og:title", format!("MCJars | {} Versions", name).to_string()),
+                    ("og:image", format!("{}/icons/{}.png", state.env.s3_url, software)),
                     ("og:url", format!("{}/{type}/versions", state.env.app_frontend_url)),
                 ]);
 
                 render_page(&format!("{type}/versions/index.html"), meta, &state)
             }))
-            .route("/{type}/config", get(|state: GetState, Path::<ServerType>(r#type)| async move {
-                let data = r#type.infos(&state.env);
+            .route("/{type}/config", get(|state: GetState, Path::<ServerSoftware>(software)| async move {
+                let r#type = software.type_name();
+                let data = software.infos(&state.env);
 
                 let meta = Vec::from([
                     ("description", format!("Browse and compare the {} configuration files across builds and versions. Not affiliated with Mojang AB.", data.name).to_string()),
                     ("og:description", format!("Browse and compare the {} configuration files across builds and versions. Not affiliated with Mojang AB.", data.name).to_string()),
                     ("og:title", format!("MCJars | {} Configs", data.name).to_string()),
-                    ("og:image", format!("{}/icons/{}.png", state.env.s3_url, r#type.to_string().to_lowercase())),
+                    ("og:image", format!("{}/icons/{}.png", state.env.s3_url, software)),
                     ("og:url", format!("{}/{type}/config", state.env.app_frontend_url)),
                 ]);
 
                 render_page(&format!("{type}/config/index.html"), meta, &state)
             }))
-            .route("/{type}/statistics", get(|state: GetState, Path::<ServerType>(r#type)| async move {
-                let data = r#type.infos(&state.env);
+            .route("/{type}/statistics", get(|state: GetState, Path::<ServerSoftware>(software)| async move {
+                let r#type = software.type_name();
+                let data = software.infos(&state.env);
 
                 let meta = Vec::from([
                     ("description", format!("View the latest statistics for {}. Not affiliated with Mojang AB.", data.name).to_string()),
                     ("og:description", format!("View the latest statistics for {}. Not affiliated with Mojang AB.", data.name).to_string()),
                     ("og:title", format!("MCJars | {} Statistics", data.name).to_string()),
-                    ("og:image", format!("{}/icons/{}.png", state.env.s3_url, r#type.to_string().to_lowercase())),
+                    ("og:image", format!("{}/icons/{}.png", state.env.s3_url, software)),
                     ("og:url", format!("{}/{type}/statistics", state.env.app_frontend_url)),
                 ]);
 
                 render_page(&format!("{type}/statistics/index.html"), meta, &state)
             }))
-            .route("/sitemap.xml", get(|state: GetState| async move {
+            .route("/sitemap.xml", get(|| async move {
                 let mut sitemap = "
                 <?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">
                 <url><loc>https://mcjars.app</loc></url>
@@ -522,13 +530,17 @@ async fn main() {
 
                 let now = jiff::Timestamp::now().strftime("%Y-%m-%dT%H:%M:%SZ").to_string();
 
-                for r#type in ServerType::variants(&state.env) {
+                for software in V4_SOFTWARE {
+                    let r#type = software.type_name();
+
                     sitemap.push_str(&format!(
                         "<url><loc>https://mcjars.app/{type}/versions</loc><lastmod>{now}</lastmod></url>"
                     ));
-                    sitemap.push_str(&format!(
-                        "<url><loc>https://mcjars.app/{type}/statistics</loc><lastmod>{now}</lastmod></url>"
-                    ));
+                    if software.version_axis() != VersionAxis::Bedrock {
+                        sitemap.push_str(&format!(
+                            "<url><loc>https://mcjars.app/{type}/statistics</loc><lastmod>{now}</lastmod></url>"
+                        ));
+                    }
                     sitemap.push_str(&format!(
                         "<url><loc>https://mcjars.app/{type}/config</loc><lastmod>{now}</lastmod></url>"
                     ));

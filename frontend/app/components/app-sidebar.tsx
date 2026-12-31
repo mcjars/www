@@ -17,8 +17,9 @@ import { useEffect, useState } from 'react';
 import { Link, LinkProps, useLocation } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { BASE_URL } from '~/api/index.ts';
-import apiGetTypes from '~/api/types.ts';
+import apiGetSoftware, { Software } from '~/api/software.ts';
 import apiPostUserLogout from '~/api/user/logout.ts';
+import SoftwareIcon from '~/components/software-icon.tsx';
 import { Button } from '~/components/ui/button.tsx';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '~/components/ui/collapsible.tsx';
 import {
@@ -49,6 +50,13 @@ import { ResponsiveTooltip, Tooltip, TooltipContent, TooltipTrigger } from '~/co
 import { useAuth } from '~/hooks/use-auth.tsx';
 import { useToast } from '~/hooks/use-toast.ts';
 
+const SOFTWARE_KINDS: [Software['kind'], string][] = [
+  ['server', 'Java Servers'],
+  ['server_bedrock', 'Bedrock Servers'],
+  ['proxy', 'Proxies'],
+  ['limbo', 'Limbos'],
+];
+
 const AutoCloseLink = ({ to, children, ...props }: LinkProps) => {
   const { isMobile, setOpenMobile } = useSidebar();
 
@@ -71,7 +79,15 @@ export function AppSidebar() {
   const location = useLocation(),
     [user, mutateUser, isUserLoading] = useAuth();
 
-  const { data: types } = useQuery({ queryKey: ['types'], queryFn: () => apiGetTypes() });
+  const { data: software } = useQuery({ queryKey: ['software'], queryFn: () => apiGetSoftware() });
+
+  const softwareGroups = SOFTWARE_KINDS.map(([kind, label]) => ({
+    kind,
+    label,
+    types: (software ?? [])
+      .filter((entry) => entry.kind === kind)
+      .map((entry) => ({ ...entry, path: `/${entry.id.toUpperCase()}` })),
+  })).filter(({ types }) => types.length > 0);
 
   const [version, setVersion] = useState('');
   useEffect(() => {
@@ -177,12 +193,12 @@ export function AppSidebar() {
             </SidebarGroup>
           </Collapsible>
 
-          {Object.entries(types ?? {}).map(([category, types]) => (
-            <Collapsible defaultOpen className={'group/collapsible-types'}>
+          {softwareGroups.map(({ kind, label, types }) => (
+            <Collapsible key={kind} defaultOpen className={'group/collapsible-types'}>
               <SidebarGroup>
                 <SidebarGroupLabel asChild>
                   <CollapsibleTrigger className={'flex flex-row items-center justify-between'}>
-                    {category[0].toUpperCase().concat(category.slice(1))}
+                    {label}
 
                     <span className={'flex flex-row items-center'}>
                       ({types.reduce((acc, type) => acc + type.builds, 0)})
@@ -196,92 +212,76 @@ export function AppSidebar() {
                 <CollapsibleContent>
                   <SidebarGroupContent>
                     <SidebarMenu>
-                      {!types ? (
-                        <>
-                          <Skeleton className={'mt-2'} />
-                        </>
-                      ) : (
-                        <>
-                          {types.map((type) => (
-                            <SidebarMenuItem key={type.identifier}>
-                              <Collapsible
-                                defaultOpen={
-                                  location.pathname.startsWith(`/${type.identifier}/`) || type.identifier === 'VANILLA'
-                                }
-                                className={'group/collapsible-type'}
-                              >
-                                <SidebarMenuButton
-                                  asChild
-                                  isActive={location.pathname.startsWith(`/${type.identifier}/`)}
-                                >
-                                  <CollapsibleTrigger className={'flex flex-row items-center'}>
-                                    <img src={type.icon} alt={type.name} className={'h-6 w-6 rounded-md'} />
-                                    {type.name}
+                      {types.map((type) => (
+                        <SidebarMenuItem key={type.id}>
+                          <Collapsible
+                            defaultOpen={location.pathname.startsWith(`${type.path}/`) || type.id === 'vanilla'}
+                            className={'group/collapsible-type'}
+                          >
+                            <SidebarMenuButton asChild isActive={location.pathname.startsWith(`${type.path}/`)}>
+                              <CollapsibleTrigger className={'flex flex-row items-center'}>
+                                <SoftwareIcon icon={type.icon} name={type.name} className={'h-6 w-6 rounded-md'} />
+                                {type.name}
 
-                                    {type.experimental && (
-                                      <ResponsiveTooltip>
-                                        <Tooltip>
-                                          <TooltipTrigger asChild>
-                                            <TriangleAlertIcon size={16} className={'text-yellow-500'} />
-                                          </TooltipTrigger>
-                                          <TooltipContent className={'pointer-events-none'}>
-                                            Experimental
-                                          </TooltipContent>
-                                        </Tooltip>
-                                      </ResponsiveTooltip>
-                                    )}
-                                    {type.deprecated && (
-                                      <ResponsiveTooltip>
-                                        <Tooltip>
-                                          <TooltipTrigger asChild>
-                                            <SkullIcon size={16} className={'text-red-500'} />
-                                          </TooltipTrigger>
-                                          <TooltipContent className={'pointer-events-none'}>Deprecated</TooltipContent>
-                                        </Tooltip>
-                                      </ResponsiveTooltip>
-                                    )}
+                                {type.experimental && (
+                                  <ResponsiveTooltip>
+                                    <Tooltip>
+                                      <TooltipTrigger asChild>
+                                        <TriangleAlertIcon size={16} className={'text-yellow-500'} />
+                                      </TooltipTrigger>
+                                      <TooltipContent className={'pointer-events-none'}>Experimental</TooltipContent>
+                                    </Tooltip>
+                                  </ResponsiveTooltip>
+                                )}
+                                {type.deprecated && (
+                                  <ResponsiveTooltip>
+                                    <Tooltip>
+                                      <TooltipTrigger asChild>
+                                        <SkullIcon size={16} className={'text-red-500'} />
+                                      </TooltipTrigger>
+                                      <TooltipContent className={'pointer-events-none'}>Deprecated</TooltipContent>
+                                    </Tooltip>
+                                  </ResponsiveTooltip>
+                                )}
 
-                                    <div className={'ml-auto flex flex-row items-center'}>
-                                      <p className={'mr-1'}>({type.builds})</p>
+                                <div className={'ml-auto flex flex-row items-center'}>
+                                  <p className={'mr-1'}>({type.builds})</p>
 
-                                      <ChevronDown
-                                        size={16}
-                                        className={
-                                          'transition-transform group-data-[state=open]/collapsible-type:rotate-180'
-                                        }
-                                      />
-                                    </div>
-                                  </CollapsibleTrigger>
-                                </SidebarMenuButton>
-                                <CollapsibleContent>
-                                  <SidebarMenuSub>
-                                    <SidebarMenuSubItem>
-                                      <SidebarMenuSubButton
-                                        asChild
-                                        isActive={location.pathname === `/${type.identifier}/versions`}
-                                      >
-                                        <AutoCloseLink to={`/${type.identifier}/versions`}>Versions</AutoCloseLink>
-                                      </SidebarMenuSubButton>
-                                      <SidebarMenuSubButton
-                                        asChild
-                                        isActive={location.pathname === `/${type.identifier}/config`}
-                                      >
-                                        <AutoCloseLink to={`/${type.identifier}/config`}>Configs</AutoCloseLink>
-                                      </SidebarMenuSubButton>
-                                      <SidebarMenuSubButton
-                                        asChild
-                                        isActive={location.pathname === `/${type.identifier}/statistics`}
-                                      >
-                                        <AutoCloseLink to={`/${type.identifier}/statistics`}>Statistics</AutoCloseLink>
-                                      </SidebarMenuSubButton>
-                                    </SidebarMenuSubItem>
-                                  </SidebarMenuSub>
-                                </CollapsibleContent>
-                              </Collapsible>
-                            </SidebarMenuItem>
-                          ))}
-                        </>
-                      )}
+                                  <ChevronDown
+                                    size={16}
+                                    className={
+                                      'transition-transform group-data-[state=open]/collapsible-type:rotate-180'
+                                    }
+                                  />
+                                </div>
+                              </CollapsibleTrigger>
+                            </SidebarMenuButton>
+                            <CollapsibleContent>
+                              <SidebarMenuSub>
+                                <SidebarMenuSubItem>
+                                  <SidebarMenuSubButton
+                                    asChild
+                                    isActive={location.pathname === `${type.path}/versions`}
+                                  >
+                                    <AutoCloseLink to={`${type.path}/versions`}>Versions</AutoCloseLink>
+                                  </SidebarMenuSubButton>
+                                  <SidebarMenuSubButton asChild isActive={location.pathname === `${type.path}/config`}>
+                                    <AutoCloseLink to={`${type.path}/config`}>Configs</AutoCloseLink>
+                                  </SidebarMenuSubButton>
+                                  {type.kind !== 'server_bedrock' && (
+                                    <SidebarMenuSubButton
+                                      asChild
+                                      isActive={location.pathname === `${type.path}/statistics`}
+                                    >
+                                      <AutoCloseLink to={`${type.path}/statistics`}>Statistics</AutoCloseLink>
+                                    </SidebarMenuSubButton>
+                                  )}
+                                </SidebarMenuSubItem>
+                              </SidebarMenuSub>
+                            </CollapsibleContent>
+                          </Collapsible>
+                        </SidebarMenuItem>
+                      ))}
                     </SidebarMenu>
                   </SidebarGroupContent>
                 </CollapsibleContent>

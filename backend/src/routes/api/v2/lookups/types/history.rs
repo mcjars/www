@@ -3,6 +3,7 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 
 mod get {
     use crate::{
+        models::r#type::V3_TYPES,
         response::{ApiResponse, ApiResponseResult},
         routes::{ApiError, GetState},
     };
@@ -90,7 +91,7 @@ mod get {
                         FROM ch_request_stats_daily
                         WHERE
                             request_type = 'builds'
-                            AND search_type != ''
+                            AND search_type = ANY($3::text[])
                             AND date_only >= $1::date
                             AND date_only <= $2::date
                         GROUP BY day, search_type
@@ -99,6 +100,7 @@ mod get {
                     )
                     .bind(start.to_sqlx())
                     .bind(end.to_sqlx())
+                    .bind(&V3_TYPES[..])
                     .fetch_all(state.database.read())
                     .await?;
 

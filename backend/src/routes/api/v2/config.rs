@@ -6,7 +6,7 @@ mod post {
         models::{
             BaseModel,
             build::Build,
-            config::{Config, V3_CONFIG_TYPES},
+            config::{Config, V3_CONFIG_TYPES, V3_MAX_CONFIG_SIZE},
             r#type::ServerType,
         },
         response::{ApiResponse, ApiResponseResult},
@@ -42,6 +42,7 @@ mod post {
     #[utoipa::path(post, path = "/", responses(
         (status = OK, body = inline(Response)),
         (status = NOT_FOUND, body = inline(ApiError)),
+        (status = PAYLOAD_TOO_LARGE, body = inline(ApiError)),
     ), request_body = inline(Payload))]
     pub async fn route(
         state: GetState,
@@ -64,6 +65,12 @@ mod post {
                     .ok();
             }
         };
+
+        if key_value.is_none() && formatted.len() > V3_MAX_CONFIG_SIZE {
+            return ApiResponse::error("config is too large")
+                .with_status(StatusCode::PAYLOAD_TOO_LARGE)
+                .ok();
+        }
 
         let configs = state
             .cache
@@ -108,21 +115,29 @@ mod post {
                     } else {
                         sqlx::query(sqlx::AssertSqlSafe(format!(
                             r#"
+                            WITH scored_values AS MATERIALIZED (
+                                SELECT
+                                    config_values.id,
+                                    config_values.value,
+                                    SIMILARITY(config_values.value, $4) AS similarity
+                                FROM config_values
+                                INNER JOIN configs ON configs.id = config_values.config_id
+                                WHERE
+                                    configs.type = $1
+                                    AND configs.format = $2
+                                    AND configs.location = $3
+                                    AND configs.type = ANY($5)
+                            )
+
                             SELECT
                                 {},
-                                config_values.value,
-                                SIMILARITY(config_values.value, $4) AS similarity
-                            FROM build_configs
-                            INNER JOIN config_values ON config_values.id = build_configs.config_value_id
-                            INNER JOIN configs ON configs.id = config_values.config_id
+                                scored_values.value,
+                                scored_values.similarity
+                            FROM scored_values
+                            INNER JOIN build_configs ON build_configs.config_value_id = scored_values.id
                             INNER JOIN builds ON
                                 builds.id = build_configs.build_id
                                 AND builds.type = $1
-                            WHERE
-                                configs.type = $1
-                                AND configs.format = $2
-                                AND configs.location = $3
-                                AND configs.type = ANY($5)
                             ORDER BY similarity DESC
                             LIMIT 3
                             "#,

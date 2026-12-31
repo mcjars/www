@@ -33,7 +33,7 @@ export function VersionCombobox({
     enabled: open,
   });
 
-  const items = data?.items ?? [];
+  const items = data?.data ?? [];
 
   return (
     <Popover
@@ -69,28 +69,23 @@ export function VersionCombobox({
           {!isLoading && items.length === 0 && (
             <p className={'px-2 py-1.5 text-sm text-muted-foreground'}>No versions found.</p>
           )}
-          {items.map(({ latest }) => {
-            const versionId = latest.versionId ?? latest.projectVersionId;
-            if (!versionId) return null;
-
-            return (
-              <button
-                key={versionId}
-                type={'button'}
-                onClick={() => {
-                  onChange(versionId);
-                  setOpen(false);
-                }}
-                className={cn(
-                  'flex w-full items-center justify-between rounded-sm px-2 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground',
-                  value === versionId && 'bg-accent text-accent-foreground',
-                )}
-              >
-                <span className={'truncate'}>{versionId}</span>
-                {value === versionId && <CheckIcon className={'ml-2 h-4 w-4 shrink-0'} />}
-              </button>
-            );
-          })}
+          {items.map(({ id }) => (
+            <button
+              key={id}
+              type={'button'}
+              onClick={() => {
+                onChange(id);
+                setOpen(false);
+              }}
+              className={cn(
+                'flex w-full items-center justify-between rounded-sm px-2 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground',
+                value === id && 'bg-accent text-accent-foreground',
+              )}
+            >
+              <span className={'truncate'}>{id}</span>
+              {value === id && <CheckIcon className={'ml-2 h-4 w-4 shrink-0'} />}
+            </button>
+          ))}
         </div>
       </PopoverContent>
     </Popover>

@@ -1,6 +1,6 @@
 import axios from 'axios';
-import { BASE_URL } from '~/api/index.ts';
-import { NodeStatus, Paginated } from '~/api/user/admin/types.ts';
+import { BASE_URL, Paginated } from '~/api/index.ts';
+import { NodeStatus } from '~/api/user/admin/types.ts';
 
 export type RateLimitBucket = 'regular' | 'files_browse' | 'files_download' | 'mcp';
 

@@ -20,11 +20,4 @@ export type SystemSnapshot = {
   pendingFileRequests: number;
 };
 
-export type Paginated<T> = {
-  total: number;
-  per_page: number;
-  page: number;
-  data: T[];
-};
-
 export type AdminWindow = 'hour' | 'day' | 'week' | 'month';

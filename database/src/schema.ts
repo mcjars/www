@@ -49,8 +49,12 @@ export const types = [
 	'VELOCITY_CTD',
 	'YOUER',
 	'PLUTO',
-	'BEDROCK'
+	'BEDROCK',
+	'POWERNUKKITX',
+	'POCKETMINE'
 ] as const
+
+export const bedrockTypes: readonly string[] = ['BEDROCK', 'POWERNUKKITX', 'POCKETMINE']
 
 export const channels = [
 	'RECOMMENDED',
@@ -86,7 +90,7 @@ export const artifactLibcs = [
 ] as const
 
 export const typesEnum = pgEnum('server_type', types),
-	versionTypeEnum = pgEnum('version_type', ['RELEASE', 'SNAPSHOT']),
+	versionTypeEnum = pgEnum('version_type', ['RELEASE', 'SNAPSHOT', 'BETA', 'ALPHA']),
 	formatsEnum = pgEnum('format', formats),
 	channelsEnum = pgEnum('build_channel', channels),
 	artifactOsEnum = pgEnum('artifact_os', artifactOs),
@@ -115,6 +119,7 @@ export type InstallStep = {
 
 	file: string
 	location: string
+	keep?: string[]
 } | {
 	type: 'remove'
 
@@ -131,6 +136,17 @@ export type ArtifactRuntime = {
 	min_glibc?: string
 	required_libs?: string[]
 	needs_network?: boolean
+} | {
+	type: 'python'
+
+	version: string
+	min_glibc?: string
+	required_libs?: string[]
+} | {
+	type: 'php'
+
+	version: string
+	required_extensions?: Record<string, string>
 }
 
 export type ArtifactLaunch = {
@@ -187,7 +203,7 @@ export const webhooks = pgTable('webhooks', {
 
 	label: varchar('label', { length: 255 }),
 	url: varchar('url', { length: 255 }).notNull(),
-	types: jsonb('types').$type<ServerType[]>().default(types.filter((type) => type !== 'BEDROCK')).notNull(),
+	types: jsonb('types').$type<ServerType[]>().default(types.filter((type) => !bedrockTypes.includes(type))).notNull(),
 	enabled: boolean('enabled').default(true).notNull(),
 	successful: integer('successful').default(0).notNull(),
 	failed: integer('failed').default(0).notNull()

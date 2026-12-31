@@ -1,71 +1,68 @@
+import { AxiosError } from 'axios';
 import bytes from 'bytes';
 import { LoaderCircle } from 'lucide-react';
 import { LegacyRef, useEffect, useMemo, useRef, useState } from 'react';
 import ReactDiffViewer, { DiffMethod } from 'react-diff-viewer-continued';
 import { useQuery } from '@tanstack/react-query';
-import apiGetBuild from '~/api/builds/by-hash.ts';
-import { PartialMinecraftBuild } from '~/api/builds/index.ts';
-import apiGetConfigSearch from '~/api/configs/identify.ts';
-import apiGetTypes from '~/api/types.ts';
+import apiGetBuild from '~/api/builds/build.ts';
+import { Build } from '~/api/builds/index.ts';
+import apiPostConfigIdentify, { ConfigMatch } from '~/api/configs/identify.ts';
+import apiGetSoftware from '~/api/software.ts';
+import SoftwareIcon from '~/components/software-icon.tsx';
 import { Button } from '~/components/ui/button.tsx';
 import { Card } from '~/components/ui/card.tsx';
 import { Drawer, DrawerContent } from '~/components/ui/drawer.tsx';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '~/components/ui/select.tsx';
 import { Skeleton } from '~/components/ui/skeleton.tsx';
+import { useToast } from '~/hooks/use-toast.ts';
+
+const CONFIG_EXTENSIONS = ['.yml', '.yaml', '.properties', '.toml', '.conf', '.json', '.json5'];
+
+const getVersionRange = ({ found_in }: ConfigMatch) => {
+  const { versions } = found_in[0] ?? { versions: [] };
+
+  return versions.length > 1 ? `${versions[versions.length - 1]} to ${versions[0]}` : versions[0];
+};
 
 export default function PageLookup() {
   const [isDragging, setIsDragging] = useState(false);
   const [isDropLoading, setIsDropLoading] = useState(false);
-  const [jarDropBuild, setJarDropBuild] = useState<PartialMinecraftBuild>();
-  const [configDropMatches, setConfigDropMatches] = useState<Awaited<ReturnType<typeof apiGetConfigSearch>>>();
+  const [jarDropBuild, setJarDropBuild] = useState<Build>();
+  const [configDropMatches, setConfigDropMatches] = useState<Awaited<ReturnType<typeof apiPostConfigIdentify>>>();
   const [configDropMatchIndex, setConfigDropMatchIndex] = useState(0);
   const [viewerWidth, setViewerWidth] = useState(1920);
   const inputRef = useRef<HTMLInputElement>(null);
   const viewerRef = useRef<HTMLDivElement>(null);
 
-  const { data: types } = useQuery({ queryKey: ['types'], queryFn: () => apiGetTypes() });
+  const { toast, toastError } = useToast();
+
+  const { data: software } = useQuery({ queryKey: ['software'], queryFn: () => apiGetSoftware() });
 
   const handleFile = async (file: File) => {
-    if (file.name.endsWith('.jar')) {
-      setIsDropLoading(true);
+    setIsDropLoading(true);
+
+    try {
+      if (CONFIG_EXTENSIONS.some((extension) => file.name.toLowerCase().endsWith(extension))) {
+        const config = await apiPostConfigIdentify(file);
+
+        if (config.matches.length) {
+          setConfigDropMatches(config);
+        } else {
+          toast({ title: 'No match', description: `No known config is similar to ${file.name}.` });
+        }
+
+        return;
+      }
 
       const hash = await crypto.subtle.digest('SHA-256', await file.arrayBuffer()),
         hashArray = Array.from(new Uint8Array(hash)),
         hashHex = hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
 
-      try {
-        const build = await apiGetBuild(hashHex);
-
-        setJarDropBuild(build);
-        setIsDropLoading(false);
-      } catch {
-        setIsDropLoading(false);
-        setJarDropBuild({
-          uuid: '',
-          type: 'UNKNOWN',
-          name: '???',
-          changes: [],
-          created: null,
-          experimental: false,
-          installation: [],
-          projectVersionId: null,
-          versionId: 'Unknown',
-        });
-      }
-    } else if (
-      file.name.endsWith('.yml') ||
-      file.name.endsWith('.properties') ||
-      file.name.endsWith('.toml') ||
-      file.name.endsWith('.conf') ||
-      file.name.endsWith('.json') ||
-      file.name.endsWith('.json5')
-    ) {
-      setIsDropLoading(true);
-
-      const config = await apiGetConfigSearch(file);
-
+      setJarDropBuild(await apiGetBuild(hashHex));
+    } catch (error) {
+      toastError({ error: error as AxiosError });
+    } finally {
       setIsDropLoading(false);
-      setConfigDropMatches(config);
     }
   };
 
@@ -133,22 +130,20 @@ export default function PageLookup() {
     };
   }, []);
 
-  const typeData = useMemo(
-    () =>
-      Object.values(types ?? {})
-        .flat()
-        ?.find((t) => t.identifier === jarDropBuild?.type),
-    [types, jarDropBuild],
-  );
+  const typeData = software?.find((entry) => entry.id === jarDropBuild?.software);
 
-  const configDropMatch = configDropMatches?.configs[configDropMatchIndex];
-  const configDropMatchTypeData = useMemo(
-    () =>
-      Object.values(types ?? {})
-        .flat()
-        .find((t) => t.identifier === configDropMatch?.from),
-    [types, configDropMatch],
-  );
+  const configDropMatch = configDropMatches?.matches[configDropMatchIndex];
+  const configDropMatchTypeData = software?.find((entry) => entry.id === configDropMatch?.software);
+
+  const getMatchLabel = (match: ConfigMatch) =>
+    [
+      software?.find((entry) => entry.id === match.software)?.name ?? match.software,
+      getVersionRange(match),
+      `${Math.floor(match.similarity * 100)}% similar`,
+    ]
+      .filter(Boolean)
+      .join(' - ');
+
   const isNarrowDiff = viewerWidth < 1400;
 
   return (
@@ -158,12 +153,12 @@ export default function PageLookup() {
         type={'file'}
         className={'hidden'}
         ref={inputRef as LegacyRef<HTMLInputElement>}
-        accept={'.jar,.yml,.properties,.toml,.conf,.json,.json5'}
         onChange={(e) => {
           const file = e.target.files?.[0];
           if (!file) return;
 
           handleFile(file);
+          e.target.value = '';
         }}
       />
 
@@ -190,7 +185,7 @@ export default function PageLookup() {
             <div>
               <h1 className={'text-xl md:text-2xl font-semibold'}>Config Diff Viewer</h1>
               <p className={'text-muted-foreground text-sm'}>
-                Matched {configDropMatches.configs.length} best configs from your uploaded file.
+                Matched {configDropMatches.matches.length} best configs from your uploaded file.
               </p>
             </div>
             <div className={'flex flex-row gap-2 md:self-auto self-end'}>
@@ -205,38 +200,27 @@ export default function PageLookup() {
 
           <Card className={'p-2 mb-2'}>
             <div className={'flex flex-col min-[480px]:flex-row min-[480px]:items-center gap-2'}>
-              <p className={'text-sm text-muted-foreground min-[480px]:min-w-[9rem]'}>Matched build</p>
+              <p className={'text-sm text-muted-foreground min-[480px]:min-w-[9rem]'}>Matched config</p>
               <Select
                 value={String(configDropMatchIndex)}
                 onValueChange={(value) => setConfigDropMatchIndex(Number(value))}
               >
                 <SelectTrigger className={'w-full'}>
                   <div className={'flex flex-row items-center min-w-0'}>
-                    {configDropMatchTypeData?.icon && (
-                      <img
-                        src={configDropMatchTypeData.icon}
-                        alt={configDropMatchTypeData.name}
-                        className={'h-5 w-5 rounded-md mr-2 shrink-0'}
-                      />
-                    )}
-                    <span className={'truncate text-left'}>
-                      {configDropMatchTypeData?.name ?? configDropMatch?.from ?? 'Select a matched build'}
-                      {configDropMatch?.build?.versionId ? ` - ${configDropMatch.build.versionId}` : ''}
-                    </span>
+                    <SoftwareIcon
+                      icon={configDropMatchTypeData?.icon}
+                      name={configDropMatchTypeData?.name}
+                      className={'h-5 w-5 rounded-md mr-2 shrink-0'}
+                    />
+                    <span className={'truncate text-left'}>{configDropMatch && getMatchLabel(configDropMatch)}</span>
                   </div>
                 </SelectTrigger>
                 <SelectContent position={'popper'}>
-                  {configDropMatches.configs.map((config, index) => {
-                    const configTypeData = Object.values(types ?? {})
-                      .flat()
-                      .find((t) => t.identifier === config.from);
-                    return (
-                      <SelectItem key={`${config.build?.uuid ?? config.from}-${index}`} value={String(index)}>
-                        {configTypeData?.name ?? config.from}{' '}
-                        {config.build?.versionId ? `- ${config.build.versionId}` : ''}
-                      </SelectItem>
-                    );
-                  })}
+                  {configDropMatches.matches.map((match, index) => (
+                    <SelectItem key={match.value_uuid} value={String(index)}>
+                      {getMatchLabel(match)}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
@@ -255,7 +239,7 @@ export default function PageLookup() {
                   newValue={configDropMatch.value}
                   compareMethod={DiffMethod.LINES}
                   leftTitle={'Uploaded Config'}
-                  rightTitle={`${configDropMatchTypeData?.name ?? configDropMatch.from} Match`}
+                  rightTitle={`${configDropMatchTypeData?.name ?? configDropMatch.software} Match`}
                   styles={{
                     diffContainer: {
                       background: 'hsl(var(--sidebar-background))',
@@ -311,18 +295,14 @@ export default function PageLookup() {
           {jarDropBuild ? (
             <div className={'flex flex-row justify-between items-center p-2'}>
               <div className={'flex flex-row'}>
-                <img
-                  src={typeData?.icon ?? 'https://s3.mcjars.app/icons/vanilla.png'}
-                  alt={jarDropBuild.type ?? undefined}
-                  className={'h-24 w-24 mr-2 rounded-md'}
-                />
+                <SoftwareIcon icon={typeData?.icon} name={typeData?.name} className={'h-24 w-24 mr-2 rounded-md'} />
                 <div className={'flex flex-col items-start'}>
                   <h1 className={'text-xl font-semibold'}>{typeData?.name ?? 'Unknown'}</h1>
                   <h1 className={'text-xl'}>{jarDropBuild.name}</h1>
                   <p>
                     {bytes(
-                      jarDropBuild.installation
-                        .flat()
+                      jarDropBuild.artifacts
+                        .flatMap((artifact) => artifact.installation.flat())
                         .filter((i) => i.type === 'download')
                         .reduce((a, b) => a + b.size, 0),
                     )}
@@ -331,8 +311,11 @@ export default function PageLookup() {
               </div>
               <div className={'flex flex-col items-end w-48 h-full mr-2'}>
                 <p>{jarDropBuild.created}</p>
-                {jarDropBuild.versionId && <h1 className={'text-xl'}>Minecraft {jarDropBuild.versionId}</h1>}
-                {jarDropBuild.projectVersionId && <h1 className={'text-xl'}>{jarDropBuild.projectVersionId}</h1>}
+                {jarDropBuild.version_id && <h1 className={'text-xl'}>Minecraft {jarDropBuild.version_id}</h1>}
+                {jarDropBuild.bedrock_version_id && (
+                  <h1 className={'text-xl'}>Bedrock {jarDropBuild.bedrock_version_id}</h1>
+                )}
+                {jarDropBuild.project_version_id && <h1 className={'text-xl'}>{jarDropBuild.project_version_id}</h1>}
               </div>
             </div>
           ) : (

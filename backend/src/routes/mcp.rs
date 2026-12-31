@@ -1,5 +1,5 @@
 use super::State;
-use crate::models::{build::Build, r#type::ServerType, version::Version};
+use crate::models::{Pagination, build::Build, r#type::ServerType, version::Version};
 use garde::Validate;
 use rmcp::{
     ErrorData, ServerHandler,
@@ -247,45 +247,34 @@ impl McjarsMcp {
             return Ok(unknown_type(&params.r#type));
         };
 
-        let versions = Version::all(&self.state.database, &self.state.cache, r#type)
-            .await
-            .map_err(internal_error)?;
+        let versions = Version::all_with_pagination(
+            &self.state.database,
+            &self.state.cache,
+            r#type,
+            params.page,
+            params.per_page,
+            params.search.as_deref(),
+        )
+        .await
+        .map_err(internal_error)?
+        .map(|(id, version)| {
+            let version = version.into_api_version_v3(id);
 
-        let matched = versions
-            .into_iter()
-            .rev()
-            .filter(|(id, _)| {
-                params
-                    .search
-                    .as_deref()
-                    .is_none_or(|search| id.contains(search))
+            json!({
+                "id": version.id,
+                "type": version.r#type,
+                "supported": version.supported,
+                "java": version.java,
+                "builds": version.builds,
+                "created": version.created,
             })
-            .collect::<Vec<_>>();
-        let total = matched.len();
-
-        let data = matched
-            .into_iter()
-            .skip(((params.page - 1) * params.per_page) as usize)
-            .take(params.per_page as usize)
-            .map(|(id, version)| {
-                let version = version.into_api_version_v3(id);
-
-                json!({
-                    "id": version.id,
-                    "type": version.r#type,
-                    "supported": version.supported,
-                    "java": version.java,
-                    "builds": version.builds,
-                    "created": version.created,
-                })
-            })
-            .collect::<Vec<_>>();
+        });
 
         Ok(json_result(json!({
-            "total": total,
-            "page": params.page,
-            "per_page": params.per_page,
-            "versions": data,
+            "total": versions.total,
+            "page": versions.page,
+            "per_page": versions.per_page,
+            "versions": versions.data,
         })))
     }
 
@@ -330,32 +319,29 @@ impl McjarsMcp {
             )));
         };
 
-        let builds = self
-            .state
-            .cache
-            .cached(
-                &format!(
-                    "builds::{type}::{version}::pagination::{}::{}::{}",
-                    params.page,
-                    params.per_page,
-                    params.search.as_deref().unwrap_or("")
-                ),
-                900,
-                || async {
-                    Build::all_by_version_with_pagination(
-                        &self.state.database,
-                        r#type,
-                        &location,
-                        &version,
-                        params.page,
-                        params.per_page,
-                        params.search.as_deref(),
-                    )
-                    .await
-                },
-            )
-            .await
-            .map_err(internal_error)?;
+        let builds = Pagination::cached(
+            &self.state.cache,
+            &format!(
+                "builds::{type}::{version}::{}",
+                params.search.as_deref().unwrap_or("")
+            ),
+            900,
+            params.page,
+            params.per_page,
+            |page, per_page| {
+                Build::all_by_version_with_pagination(
+                    &self.state.database,
+                    r#type,
+                    &location,
+                    &version,
+                    page,
+                    per_page,
+                    params.search.as_deref(),
+                )
+            },
+        )
+        .await
+        .map_err(internal_error)?;
 
         if builds.total == 0 && params.search.is_none() {
             return Ok(no_builds(r#type, &version));

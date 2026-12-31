@@ -6,7 +6,8 @@ mod latest;
 mod get {
     use crate::{
         models::{
-            PaginationParamsWithSearchAndFields, build::Build, r#type::ServerType, version::Version,
+            Pagination, PaginationParamsWithSearchAndFields, build::Build, r#type::ServerType,
+            version::Version,
         },
         response::{ApiResponse, ApiResponseResult},
         routes::{ApiErrorV3, GetData, GetState},
@@ -20,7 +21,7 @@ mod get {
     #[derive(ToSchema, Serialize)]
     struct Response {
         #[schema(inline)]
-        builds: crate::models::Pagination<crate::models::build::ApiBuildV3>,
+        builds: Pagination<crate::models::build::ApiBuildV3>,
     }
 
     #[utoipa::path(get, path = "/", responses(
@@ -80,30 +81,28 @@ mod get {
                 .ok();
         };
 
-        let data = state
-            .cache
-            .cached(
-                &format!(
-                    "builds::{type}::{version}::pagination::{}::{}::{}",
-                    params.page,
-                    params.per_page,
-                    params.search.as_deref().unwrap_or("")
-                ),
-                900,
-                || async {
-                    Build::all_by_version_with_pagination(
-                        &state.database,
-                        r#type,
-                        &location,
-                        &version,
-                        params.page,
-                        params.per_page,
-                        params.search.as_deref(),
-                    )
-                    .await
-                },
-            )
-            .await?;
+        let data = Pagination::cached(
+            &state.cache,
+            &format!(
+                "builds::{type}::{version}::{}",
+                params.search.as_deref().unwrap_or("")
+            ),
+            900,
+            params.page,
+            params.per_page,
+            |page, per_page| {
+                Build::all_by_version_with_pagination(
+                    &state.database,
+                    r#type,
+                    &location,
+                    &version,
+                    page,
+                    per_page,
+                    params.search.as_deref(),
+                )
+            },
+        )
+        .await?;
 
         *request_data.lock().unwrap() = json!({
             "type": "builds",

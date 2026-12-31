@@ -12,6 +12,7 @@ mod user;
 mod v1;
 mod v2;
 mod v3;
+mod v4;
 
 pub fn router(state: &State) -> OpenApiRouter<State> {
     OpenApiRouter::new()
@@ -32,6 +33,7 @@ pub fn router(state: &State) -> OpenApiRouter<State> {
         .nest("/v1", v1::router(state))
         .nest("/v2", v2::router(state))
         .nest("/v3", v3::router(state))
+        .nest("/v4", v4::router(state))
         .nest("/organization", organization::router(state))
         .nest("/github", github::router(state))
         .nest("/internal", internal::router(state))

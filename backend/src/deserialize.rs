@@ -8,5 +8,10 @@ where
 {
     let value: Option<compact_str::CompactString> =
         Option::deserialize(deserializer).unwrap_or_default();
+
+    if value.as_ref().is_some_and(|s| s.contains('\0')) {
+        return Err(serde::de::Error::custom("must not contain null characters"));
+    }
+
     Ok(value.filter(|s| !s.is_empty()))
 }

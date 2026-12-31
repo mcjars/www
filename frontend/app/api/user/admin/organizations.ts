@@ -1,6 +1,5 @@
 import axios from 'axios';
-import { BASE_URL } from '~/api/index.ts';
-import { Paginated } from '~/api/user/admin/types.ts';
+import { BASE_URL, Paginated } from '~/api/index.ts';
 import { Organization } from '~/api/user/organizations.ts';
 
 export default async function apiGetUserAdminOrganizations(

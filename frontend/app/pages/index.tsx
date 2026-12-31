@@ -62,11 +62,11 @@ export default function PageIndex() {
   const { data: stats } = useQuery({ queryKey: ['stats'], queryFn: () => apiGetStats() });
 
   const { data: defaultVersionResponse } = useQuery({
-    queryKey: ['default-version', 'VANILLA'],
-    queryFn: () => apiGetVersions('VANILLA', { page: 1, perPage: 50, search: '' }),
+    queryKey: ['default-release-version'],
+    queryFn: () => apiGetVersions('VANILLA', { page: 1, perPage: 50 }),
   });
 
-  const defaultReleaseVersion = defaultVersionResponse?.items.find((v) => v.type === 'RELEASE')?.latest.versionId ?? '';
+  const defaultReleaseVersion = defaultVersionResponse?.data.find((v) => v.type === 'release')?.id ?? '';
 
   const typeLookupsType = searchParams.get('typeLookupsType') ?? undefined;
   const setTypeLookupsType = (value?: string | null) => setParam('typeLookupsType', value);

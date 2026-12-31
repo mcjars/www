@@ -3,7 +3,7 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 
 mod get {
     use crate::{
-        models::r#type::ServerType,
+        models::r#type::{ServerSoftware, ServerType},
         response::{ApiResponse, ApiResponseResult},
         routes::{ApiError, GetState},
     };
@@ -89,7 +89,7 @@ mod get {
                 &format!("lookups::versions::{type}::history::{start}::{end}"),
                 10800,
                 || async {
-                    let column = r#type.version_axis().column();
+                    let column = ServerSoftware::from(r#type).version_axis().column();
 
                     let data = sqlx::query(sqlx::AssertSqlSafe(format!(
                         r#"

@@ -12,9 +12,10 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { useLocalStorage } from 'usehooks-ts';
-import apiGetBuilds from '~/api/builds/index.ts';
-import apiGetTypes from '~/api/types.ts';
-import apiGetVersions from '~/api/versions.ts';
+import apiGetBuilds, { Artifact } from '~/api/builds/index.ts';
+import apiGetSoftware from '~/api/software.ts';
+import apiGetVersions, { Version } from '~/api/versions.ts';
+import SoftwareIcon from '~/components/software-icon.tsx';
 import { Alert, AlertDescription } from '~/components/ui/alert.tsx';
 import { Badge } from '~/components/ui/badge.tsx';
 import { Button } from '~/components/ui/button.tsx';
@@ -37,6 +38,31 @@ import { Skeleton } from '~/components/ui/skeleton.tsx';
 import { ResponsiveTooltip, Tooltip, TooltipContent, TooltipTrigger } from '~/components/ui/tooltip.tsx';
 import { useIsMobile } from '~/hooks/use-mobile.tsx';
 import { isSameTypeId } from '~/lib/utils.ts';
+
+const VERSION_TYPES: Record<string, Version['type']> = {
+  stable: 'release',
+  snapshot: 'snapshot',
+  beta: 'beta',
+  alpha: 'alpha',
+};
+
+const RUNTIME_NAMES = { java: 'Java', python: 'Python', php: 'PHP' };
+
+const getRuntimeLabel = ({ runtime }: Artifact) =>
+  runtime.type === 'native' ? null : `${RUNTIME_NAMES[runtime.type]} ${runtime.version}`;
+
+const OS_NAMES = { linux: 'Linux', windows: 'Windows', macos: 'macOS', android: 'Android' };
+
+const getPlatformLabel = ({ platform }: Artifact) =>
+  platform && [OS_NAMES[platform.os], platform.arch, platform.libc].filter(Boolean).join(' ');
+
+const getDownloadSize = ({ installation }: Artifact) =>
+  bytes(
+    installation
+      .flat()
+      .filter((step) => step.type === 'download')
+      .reduce((a, c) => a + c.size, 0),
+  );
 
 export default function PageTypeVersions() {
   const { type = '' } = useParams<{ type: string }>();
@@ -70,7 +96,6 @@ export default function PageTypeVersions() {
   };
 
   const versionType = searchParams.get('type') ?? undefined;
-  const setVersionType = (value?: string | null) => setParam('type', value);
   const search = searchParams.get('search') ?? undefined;
   const setSearch = (value?: string | null) => setParam('search', value);
   const browse = searchParams.get('browse') ?? undefined;
@@ -96,15 +121,16 @@ export default function PageTypeVersions() {
   const currentVersionPage = Math.max(versionPage ?? 1, 1);
   const effectiveDisplayMode = displayMode ?? (mobile ? 'list' : 'compact');
 
-  const { data: types } = useQuery({ queryKey: ['types'], queryFn: () => apiGetTypes() });
+  const { data: software } = useQuery({ queryKey: ['software'], queryFn: () => apiGetSoftware() });
 
   const { data: versionsResponse } = useQuery({
-    queryKey: ['versions', type, currentVersionPage, search ?? '', versionsPerPage],
+    queryKey: ['versions', type, currentVersionPage, search ?? '', versionType ?? 'all', versionsPerPage],
     queryFn: () =>
       apiGetVersions(type, {
         page: currentVersionPage,
         perPage: versionsPerPage,
         search: search ?? '',
+        type: versionType ? VERSION_TYPES[versionType] : undefined,
       }),
   });
 
@@ -122,24 +148,17 @@ export default function PageTypeVersions() {
         search: buildSearch ?? '',
       }),
     initialPageParam: 1,
-    getNextPageParam: (lastPage) => (lastPage.hasNextPage ? lastPage.page + 1 : undefined),
+    getNextPageParam: (lastPage) =>
+      lastPage.page * lastPage.per_page < lastPage.total ? lastPage.page + 1 : undefined,
     enabled: Boolean(browse),
   });
 
-  const versions = versionsResponse?.items;
-  const builds = useMemo(() => buildsResponse?.pages.flatMap((page) => page.items), [buildsResponse]);
+  const versions = versionsResponse?.data;
+  const builds = useMemo(() => buildsResponse?.pages.flatMap((page) => page.data), [buildsResponse]);
   const buildTotal = buildsResponse?.pages[0]?.total ?? null;
 
-  const filteredVersions = versions?.filter(
-    (version) =>
-      versionType === 'all' ||
-      !versionType ||
-      (versionType === 'stable' ? version.type === 'RELEASE' : version.type === 'SNAPSHOT'),
-  );
-
   const expectedBuildCount = useMemo(
-    () =>
-      !browse ? 0 : (buildTotal ?? versions?.find((version) => version.latest.versionId === browse)?.builds ?? 0),
+    () => (!browse ? 0 : (buildTotal ?? versions?.find((version) => version.id === browse)?.builds ?? 0)),
     [buildTotal, versions, browse],
   );
 
@@ -210,31 +229,11 @@ export default function PageTypeVersions() {
     setParam('page', 1);
   }, [versionsPerPage, setParam]);
 
-  const typeData = useMemo(
-    () =>
-      Object.values(types ?? {})
-        .flat()
-        ?.find((t) => isSameTypeId(t.identifier, type)),
-    [types, type],
-  );
+  const typeData = useMemo(() => software?.find((entry) => isSameTypeId(entry.id, type)), [software, type]);
 
-  const totalVersionPages = useMemo(() => {
-    if (!versionsResponse) return 1;
-
-    const total = versionsResponse.total;
-    const responsePage = versionsResponse.page ?? currentVersionPage;
-    const responsePerPage = versionsResponse.perPage ?? versionsPerPage;
-
-    if (typeof total === 'number' && total > 0) {
-      return Math.max(1, Math.ceil(total / responsePerPage));
-    }
-
-    if (versionsResponse.hasNextPage) {
-      return responsePage + 1;
-    }
-
-    return Math.max(1, responsePage);
-  }, [versionsResponse, versionsPerPage, currentVersionPage]);
+  const totalVersionPages = versionsResponse
+    ? Math.max(1, Math.ceil(versionsResponse.total / versionsResponse.per_page))
+    : 1;
 
   const getVersionPageNumbers = useMemo(() => {
     const pages: (number | string)[] = [];
@@ -365,9 +364,11 @@ export default function PageTypeVersions() {
                   href='#'
                   onClick={(e) => {
                     e.preventDefault();
-                    if (versionsResponse?.hasNextPage) setVersionPage(currentVersionPage + 1);
+                    if (currentVersionPage < totalVersionPages) setVersionPage(currentVersionPage + 1);
                   }}
-                  className={!versionsResponse?.hasNextPage ? 'pointer-events-none opacity-50' : 'cursor-pointer'}
+                  className={
+                    currentVersionPage >= totalVersionPages ? 'pointer-events-none opacity-50' : 'cursor-pointer'
+                  }
                 />
               </PaginationItem>
             </PaginationContent>
@@ -405,7 +406,7 @@ export default function PageTypeVersions() {
       <Alert className={'mb-2'} variant={typeData?.deprecated || typeData?.experimental ? 'destructive' : 'default'}>
         <AlertDescription className={'flex flex-row items-center justify-between text-inherit'}>
           <div className={'flex flex-row items-center'}>
-            <img src={typeData?.icon} alt={'Logo'} className={'h-10 w-10 rounded-md mr-3'} />
+            <SoftwareIcon icon={typeData?.icon} className={'h-10 w-10 rounded-md mr-3'} />
             <div className={'flex flex-col justify-center'}>
               <h1 className={'text-2xl font-semibold flex flex-row items-center'}>{typeData?.name}</h1>
               <span className={'md:block hidden mt-1'}>
@@ -442,13 +443,15 @@ export default function PageTypeVersions() {
       )}
 
       <div className={'flex flex-row items-center mb-2 w-full'}>
-        <Select value={versionType ?? 'all'} onValueChange={(value) => setVersionType(value)}>
+        <Select value={versionType ?? 'all'} onValueChange={(value) => setParams({ page: 1, type: value })}>
           <SelectTrigger className={'w-[15em]'}>
             <SelectValue placeholder={'All Versions'} />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={'stable'}>Stable Versions</SelectItem>
             <SelectItem value={'snapshot'}>Snapshot Versions</SelectItem>
+            <SelectItem value={'beta'}>Beta Versions</SelectItem>
+            <SelectItem value={'alpha'}>Alpha Versions</SelectItem>
             <SelectItem value={'all'}>All Versions</SelectItem>
           </SelectContent>
         </Select>
@@ -486,7 +489,7 @@ export default function PageTypeVersions() {
                 : 'grid grid-cols-[repeat(auto-fit,minmax(30rem,1fr))]'
         }
       >
-        {!filteredVersions ? (
+        {!versions ? (
           <>
             <Skeleton className={'h-16 rounded-xl mb-2 mx-1 xl:min-w-120'} />
             <Skeleton className={'h-16 rounded-xl mb-2 mx-1 xl:min-w-120'} />
@@ -499,53 +502,47 @@ export default function PageTypeVersions() {
           </>
         ) : (
           <>
-            {filteredVersions.map((version) => (
-              <Card
-                key={version.latest.versionId ?? version.latest.projectVersionId}
-                className={'mb-2 mx-1 p-3 pr-4 xl:min-w-120'}
-              >
+            {versions.map((version) => (
+              <Card key={version.id} className={'mb-2 mx-1 p-3 pr-4 xl:min-w-120'}>
                 <div className={'flex flex-row items-center justify-between'}>
                   <div className={'flex flex-row items-center'}>
-                    <img
-                      src={`https://s3.mcjars.app/icons/${type.toLowerCase()}.png`}
-                      alt={'Logo'}
-                      className={'h-12 w-12 rounded-md'}
-                    />
+                    <SoftwareIcon icon={typeData?.icon} className={'h-12 w-12 rounded-md'} />
                     <div className={'flex flex-col ml-2'}>
                       <h1 className={'text-xl font-semibold flex flex-row items-center'}>
-                        {version.latest.versionId ?? version.latest.projectVersionId}
+                        {version.id}
                         <Badge
                           className={'ml-2 md:block hidden'}
-                          variant={version.type === 'RELEASE' ? 'outline' : 'destructive'}
+                          variant={version.type === 'release' ? 'outline' : 'destructive'}
                         >
-                          {version.type}
+                          {version.type.toUpperCase()}
                         </Badge>
-                        {version.type === 'SNAPSHOT' && (
+                        {version.type !== 'release' && (
                           <ResponsiveTooltip>
                             <Tooltip>
                               <TooltipTrigger>
                                 <TriangleAlertIcon size={16} className={'ml-2 text-red-500 md:hidden'} />
                               </TooltipTrigger>
                               <TooltipContent>
-                                <p>SNAPSHOT</p>
+                                <p>{version.type.toUpperCase()}</p>
                               </TooltipContent>
                             </Tooltip>
                           </ResponsiveTooltip>
                         )}
                       </h1>
                       <p className={'text-sm text-gray-500'}>
-                        {version.builds} Build{version.builds === 1 ? '' : 's'}, Java {version.java},{' '}
-                        {new Date(version.created).toLocaleDateString()}
+                        {[
+                          `${version.builds} Build${version.builds === 1 ? '' : 's'}`,
+                          version.latest.artifacts[0] && getRuntimeLabel(version.latest.artifacts[0]),
+                          new Date(version.created).toLocaleDateString(),
+                        ]
+                          .filter(Boolean)
+                          .join(', ')}
                       </p>
                     </div>
                   </div>
 
                   <div className={'flex flex-row items-center'}>
-                    <Button
-                      variant={'outline'}
-                      onClick={() => setBrowse(version.latest.versionId ?? version.latest.projectVersionId)}
-                      disabled={Boolean(browse)}
-                    >
+                    <Button variant={'outline'} onClick={() => setBrowse(version.id)} disabled={Boolean(browse)}>
                       <SearchIcon size={16} />
                       Browse
                     </Button>
@@ -553,7 +550,7 @@ export default function PageTypeVersions() {
                 </div>
               </Card>
             ))}
-            {!filteredVersions.length && <p className={'text-center text-gray-500'}>No versions found.</p>}
+            {!versions.length && <p className={'text-center text-gray-500'}>No versions found.</p>}
           </>
         )}
       </div>
@@ -592,28 +589,21 @@ export default function PageTypeVersions() {
                     <Collapsible defaultOpen={i === 0} className={'group/collapsible-build'}>
                       <div className={'flex flex-row items-center justify-between'}>
                         <div className={'flex flex-row items-center'}>
-                          <img
-                            src={`https://s3.mcjars.app/icons/${type.toLowerCase()}.png`}
-                            alt={'Logo'}
-                            className={'h-12 w-12 rounded-md'}
-                          />
+                          <SoftwareIcon icon={typeData?.icon} className={'h-12 w-12 rounded-md'} />
                           <div className={'flex flex-col ml-2'}>
                             <h1
                               className={'text-xl font-semibold flex md:flex-row flex-col md:items-center items-start'}
                             >
                               {build.name}
-                              <Badge className={'ml-2'} variant={build.experimental ? 'destructive' : 'outline'}>
-                                {build.experimental ? 'Experimental' : 'Stable'}
+                              <Badge
+                                className={'ml-2'}
+                                variant={['stable', 'recommended'].includes(build.channel) ? 'outline' : 'destructive'}
+                              >
+                                {build.channel[0].toUpperCase() + build.channel.slice(1)}
                               </Badge>
                             </h1>
                             <p className={'text-sm text-gray-500'}>
-                              {bytes(
-                                build.installation
-                                  .flat()
-                                  .filter((step) => step.type === 'download')
-                                  .reduce((a, c) => a + c.size, 0),
-                              )}
-                              ,{' '}
+                              {build.artifacts.map(getDownloadSize).join(' / ')},{' '}
                               {build.created
                                 ? new Date(build.created).toLocaleDateString()
                                 : `${build.changes.length} Change${build.changes.length === 1 ? '' : 's'}`}
@@ -647,10 +637,9 @@ export default function PageTypeVersions() {
                             className={'mr-2'}
                             onClick={() => {
                               const params = new URLSearchParams();
-                              const selectedVersion = browse ?? build.versionId ?? build.projectVersionId;
-                              if (selectedVersion) params.set('version', selectedVersion);
-                              if (build.uuid) params.set('build', build.uuid);
-                              navigate(`/${type}/config${params.toString() ? `?${params.toString()}` : ''}`);
+                              if (browse) params.set('version', browse);
+                              params.set('build', build.uuid);
+                              navigate(`/${type}/config?${params.toString()}`);
                             }}
                           >
                             Browse Configs
@@ -670,54 +659,68 @@ export default function PageTypeVersions() {
 
                       <CollapsibleContent className={'mt-2 flex flex-row items-end justify-between'}>
                         <div className={'flex flex-col'}>
-                          {build.installation.flat().map((step, i) => (
-                            <div key={i} className={'flex flex-row items-center mt-2'}>
-                              {step.type[0].toUpperCase() + step.type.slice(1)}
-
-                              <div className={'mx-1'} />
-
-                              {step.type === 'download' && (
-                                <a href={step.url} download>
-                                  <Button className={'w-fit'} variant={'outline'}>
-                                    <DownloadIcon size={16} />
-                                    {step.file}
-                                  </Button>
-                                </a>
+                          {build.artifacts.map((artifact, i) => (
+                            <div key={i} className={'mb-2'}>
+                              {artifact.platform && (
+                                <h2 className={'text-sm font-semibold'}>{getPlatformLabel(artifact)}</h2>
                               )}
-                              {step.type === 'remove' && (
-                                <code className={'border rounded-md p-1 px-3 w-fit'}>{step.location}</code>
-                              )}
-                              {step.type === 'unzip' && (
-                                <div className={'flex flex-row items-center'}>
-                                  <code className={'border rounded-md p-1 px-3 w-fit'}>{step.file}</code>
 
-                                  <p className={'mx-2'}>to</p>
+                              {artifact.installation.flat().map((step, i) => (
+                                <div key={i} className={'flex flex-row items-center mt-2'}>
+                                  {step.type[0].toUpperCase() + step.type.slice(1)}
 
-                                  <code className={'border rounded-md p-1 px-3 w-fit'}>{step.location}</code>
+                                  <div className={'mx-1'} />
+
+                                  {step.type === 'download' && (
+                                    <a href={step.url} download>
+                                      <Button className={'w-fit'} variant={'outline'}>
+                                        <DownloadIcon size={16} />
+                                        {step.file}
+                                      </Button>
+                                    </a>
+                                  )}
+                                  {step.type === 'remove' && (
+                                    <code className={'border rounded-md p-1 px-3 w-fit'}>{step.location}</code>
+                                  )}
+                                  {step.type === 'unzip' && (
+                                    <div className={'flex flex-row items-center'}>
+                                      <code className={'border rounded-md p-1 px-3 w-fit'}>{step.file}</code>
+
+                                      <p className={'mx-2'}>to</p>
+
+                                      <code className={'border rounded-md p-1 px-3 w-fit'}>{step.location}</code>
+
+                                      {step.keep && (
+                                        <p className={'ml-2 text-sm text-gray-500'}>keeps {step.keep.join(', ')}</p>
+                                      )}
+                                    </div>
+                                  )}
                                 </div>
-                              )}
+                              ))}
                             </div>
                           ))}
                         </div>
 
-                        <div className={'w-3/5 hidden md:flex flex-row items-center'}>
-                          <Input
-                            className={'disabled:pointer-events-auto'}
-                            value={
-                              installScript === 'bash'
-                                ? `bash <(curl -s ${window.location.protocol}//${window.location.hostname}/install.sh) ${build.uuid}`
-                                : `mcvcli install --file=install --build=${build.uuid}`
-                            }
-                            disabled
-                          />
-                          <Button
-                            variant={'outline'}
-                            className={'ml-2'}
-                            onClick={() => setInstallScript((prev) => (prev === 'bash' ? 'mcvcli' : 'bash'))}
-                          >
-                            <RefreshCwIcon size={16} />
-                          </Button>
-                        </div>
+                        {typeData?.kind !== 'server_bedrock' && (
+                          <div className={'w-3/5 hidden md:flex flex-row items-center'}>
+                            <Input
+                              className={'disabled:pointer-events-auto'}
+                              value={
+                                installScript === 'bash'
+                                  ? `bash <(curl -s ${window.location.protocol}//${window.location.hostname}/install.sh) ${build.uuid}`
+                                  : `mcvcli install --file=install --build=${build.uuid}`
+                              }
+                              disabled
+                            />
+                            <Button
+                              variant={'outline'}
+                              className={'ml-2'}
+                              onClick={() => setInstallScript((prev) => (prev === 'bash' ? 'mcvcli' : 'bash'))}
+                            >
+                              <RefreshCwIcon size={16} />
+                            </Button>
+                          </div>
+                        )}
                       </CollapsibleContent>
                     </Collapsible>
                   </Card>
