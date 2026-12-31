@@ -2,6 +2,7 @@ use super::State;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 mod configs;
+mod script;
 
 mod get {
     use crate::{
@@ -84,5 +85,6 @@ pub fn router(state: &State) -> OpenApiRouter<State> {
     OpenApiRouter::new()
         .routes(routes!(get::route))
         .nest("/configs", configs::router(state))
+        .nest("/script", script::router(state))
         .with_state(state.clone())
 }

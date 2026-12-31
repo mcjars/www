@@ -1,5 +1,8 @@
 use api::{
-    models::r#type::{ServerSoftware, ServerType, V4_SOFTWARE, VersionAxis},
+    models::{
+        r#type::{ServerSoftware, ServerType, V4_SOFTWARE, VersionAxis},
+        version::Version,
+    },
     response::{ApiResponse, ApiResponseResult},
     routes::{ApiError, ApiErrorV3, GetState},
 };
@@ -490,6 +493,25 @@ async fn main() {
                 ]);
 
                 render_page(&format!("{type}/versions/index.html"), meta, &state)
+            }))
+            .route("/{type}/versions/{version}", get(|state: GetState, Path::<(ServerSoftware, String)>((software, version))| async move {
+                let r#type = software.type_name();
+                let name = &software.infos(&state.env).name;
+
+                let versions = Version::all_v4(&state.database, &state.cache, software).await?;
+                let Some(version) = Version::find_v4(versions, software, &version) else {
+                    return render_page(SPA_FALLBACK, Vec::new(), &state);
+                };
+
+                let meta = Vec::from([
+                    ("description", format!("Download and install {} {}. Browse {} builds with their changes and configuration files. Not affiliated with Mojang AB.", name, version.id, version.builds).to_string()),
+                    ("og:description", format!("Download and install {} {}. Browse {} builds with their changes and configuration files. Not affiliated with Mojang AB.", name, version.id, version.builds).to_string()),
+                    ("og:title", format!("MCJars | {} {}", name, version.id).to_string()),
+                    ("og:image", format!("{}/icons/{}.png", state.env.s3_url, software)),
+                    ("og:url", format!("{}/{type}/versions/{}", state.env.app_frontend_url, version.id.replace(' ', "%20"))),
+                ]);
+
+                render_page(SPA_FALLBACK, meta, &state)
             }))
             .route("/{type}/config", get(|state: GetState, Path::<ServerSoftware>(software)| async move {
                 let r#type = software.type_name();

@@ -11,6 +11,7 @@ export default [
   route('admin', 'pages/admin.tsx'),
   route(':type/config', 'pages/{type}/config.tsx'),
   route(':type/versions', 'pages/{type}/versions.tsx'),
+  route(':type/versions/:version', 'pages/{type}/version.tsx'),
   route(':type/statistics', 'pages/{type}/statistics.tsx'),
   route('*', 'pages/404.tsx'),
 ] satisfies RouteConfig;

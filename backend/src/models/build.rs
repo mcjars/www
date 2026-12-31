@@ -1090,6 +1090,34 @@ impl ApiBuildFilterV4 {
                 .is_none_or(|level| platform.cpu_level.is_none_or(|other| other <= level))
     }
 
+    /// The artifact that makes the most of `cpu_level`, or that runs on the most CPUs without it.
+    pub fn best_artifact<'a>(
+        &self,
+        artifacts: &'a [ApiBuildArtifactV4],
+    ) -> Option<&'a ApiBuildArtifactV4> {
+        artifacts
+            .iter()
+            .filter(|artifact| {
+                artifact
+                    .platform
+                    .as_ref()
+                    .is_none_or(|platform| self.matches(platform))
+            })
+            .min_by_key(|artifact| {
+                let level = artifact
+                    .platform
+                    .as_ref()
+                    .and_then(|platform| platform.cpu_level)
+                    .unwrap_or(1);
+
+                if self.cpu_level.is_some() {
+                    -level
+                } else {
+                    level
+                }
+            })
+    }
+
     fn apply(&self, mut build: ApiBuildV4) -> ApiBuildV4 {
         build.artifacts.retain(|artifact| {
             artifact

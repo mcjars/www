@@ -1,46 +1,33 @@
 #!/bin/sh
 
 BUILD=$1
+MEMORY=${2:-4096}
+MCJARS_URL=${MCJARS_URL:-https://mcjars.app}
 
 if [ -z "$BUILD" ]; then
-	echo "Usage: <build>"
+	echo "Usage: <build> [memory in MB]"
 	exit 1
 fi
 
-DATA=$(curl -s -H "Accept: application/json" https://mcjars.app/api/v1/build/$BUILD)
-
-if echo $DATA | grep -q '"success":false'; then
-	echo "Build $BUILD not found"
+if ! command -v curl >/dev/null; then
+	echo "curl is not installed"
 	exit 1
 fi
 
-TYPE=$(echo $DATA | sed -n 's/.*"type":"\([^"]*\)".*/\1/p')
-VERSION_ID=$(echo $DATA | sed -n 's/.*"versionId":"\([^"]*\)".*/\1/p')
-PROJECT_VERSION_ID=$(echo $DATA | sed -n 's/.*"projectVersionId":"\([^"]*\)".*/\1/p')
-BUILD_NUMBER=$(echo $DATA | sed -n 's/.*"buildNumber":\([0-9]*\).*/\1/p')
+SCRIPT=$(mktemp)
+trap 'rm -f "$SCRIPT"' EXIT
 
-if [ "$VERSION_ID" = "null," ]; then
-	VERSION_ID=""
-fi
-if [ "$PROJECT_VERSION_ID" = "null," ]; then
-	PROJECT_VERSION_ID=""
-fi
+STATUS=$(curl -sSL -o "$SCRIPT" -w '%{http_code}' "$MCJARS_URL/api/v4/builds/$BUILD/script/bash?start=true&memory=$MEMORY")
 
-echo "Install build $BUILD into current location?"
-echo ""
-
-echo "Type: $TYPE"
-if [ -n "$VERSION_ID" ]; then
-	echo "Minecraft Version: $VERSION_ID"
-fi
-if [ -n "$PROJECT_VERSION_ID" ]; then
-	echo "Project Version: $PROJECT_VERSION_ID"
+if [ "$STATUS" != "200" ]; then
+	case "$STATUS" in
+		400|404) bash "$SCRIPT" ;;
+		*) echo "Could not load the install script ($STATUS)" ;;
+	esac
+	exit 1
 fi
 
-if [ "$BUILD_NUMBER" -ne 1 ] || [ -z "$PROJECT_VERSION_ID" ]; then
-	echo "Build Number: $BUILD_NUMBER"
-fi
-
+echo "Install $(sed -n '2s/^# //p' "$SCRIPT") into $(pwd)?"
 echo ""
 echo "[y]es or [n]o"
 read -r CONFIRM
@@ -50,15 +37,9 @@ if [ "$CONFIRM" != "y" ] && [ "$CONFIRM" != "yes" ] && [ "$CONFIRM" != "ye" ]; t
 	exit 1
 fi
 
-bash <(curl -s https://mcjars.app/api/v1/script/$BUILD/bash)
+bash "$SCRIPT" || exit 1
 
-echo "java -Xmx4G -Xms4G -jar server.jar nogui" > start.sh
-chmod +x start.sh
-
-echo "Installation complete"
 echo ""
-
 echo "To start the server, run ./start.sh"
 echo "To stop the server, type 'stop' in the console or press Ctrl+C"
-echo "To configure the server, edit eula.txt and server.properties"
-echo "To update the server, run this script with the new build number"
+echo "To update the server, run this script with the new build"

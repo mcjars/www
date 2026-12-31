@@ -261,7 +261,10 @@ export function AppSidebar() {
                                 <SidebarMenuSubItem>
                                   <SidebarMenuSubButton
                                     asChild
-                                    isActive={location.pathname === `${type.path}/versions`}
+                                    isActive={
+                                      location.pathname === `${type.path}/versions` ||
+                                      location.pathname.startsWith(`${type.path}/versions/`)
+                                    }
                                   >
                                     <AutoCloseLink to={`${type.path}/versions`}>Versions</AutoCloseLink>
                                   </SidebarMenuSubButton>

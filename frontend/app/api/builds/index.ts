@@ -29,7 +29,12 @@ export type Artifact = {
     libc: 'glibc' | 'musl' | null;
     cpu_level: number | null;
   } | null;
-  runtime: { type: 'java'; version: number } | { type: 'native' } | { type: 'python' | 'php'; version: string };
+  runtime:
+    | { type: 'java'; version: number; recommended_flags: string[] | null }
+    | { type: 'native'; min_glibc: string | null; required_libs: string[] | null }
+    | { type: 'python' | 'php'; version: string };
+  launch: { args: string[]; env: Record<string, string> | null } | null;
+  eula_required: boolean;
   installation: InstallStep[][];
 };
 

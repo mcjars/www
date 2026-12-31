@@ -14,6 +14,7 @@ pub mod response;
 pub mod retry;
 pub mod routes;
 pub mod s3;
+pub mod script;
 pub mod sentry_events;
 pub mod serialize;
 pub mod utils;

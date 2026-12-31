@@ -1,8 +1,6 @@
-import { CheckIcon, CopyIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Button } from '~/components/ui/button.tsx';
+import CodeBlock from '~/components/code-block.tsx';
 import { Card } from '~/components/ui/card.tsx';
-import { useToast } from '~/hooks/use-toast.ts';
 
 const TOOLS = [
   ['list_server_types', 'Every server type MCJars indexes, with descriptions and build counts.'],
@@ -12,33 +10,6 @@ const TOOLS = [
   ['lookup_build', 'Identify a server jar by its hash or uuid.'],
   ['get_build_configs', 'The default config files a build ships with.'],
 ];
-
-function CodeBlock({ code }: { code: string }) {
-  const { toast } = useToast();
-  const [copied, setCopied] = useState(false);
-
-  return (
-    <div className={'relative mt-2'}>
-      <pre className={'border rounded-md bg-sidebar p-3 pr-12 text-xs overflow-x-auto'}>
-        <code>{code}</code>
-      </pre>
-      <Button
-        size={'icon'}
-        variant={'ghost'}
-        className={'absolute top-1 right-1 h-8 w-8'}
-        onClick={() => {
-          navigator.clipboard.writeText(code).then(() => {
-            setCopied(true);
-            setTimeout(() => setCopied(false), 1500);
-            toast({ title: 'Copied', description: 'Copied to your clipboard.' });
-          });
-        }}
-      >
-        {copied ? <CheckIcon size={16} /> : <CopyIcon size={16} />}
-      </Button>
-    </div>
-  );
-}
 
 function ClientCard({ name, children }: { name: string; children: React.ReactNode }) {
   return (
@@ -68,8 +39,8 @@ export default function PageAi() {
           <a href={'https://modelcontextprotocol.io'} target={'_blank'} rel={'noreferrer'} className={'underline'}>
             Model Context Protocol
           </a>{' '}
-          server, so AI assistants can look up server software, versions, builds, download links and default configs
-          for you. It needs no account or API key and is read-only.
+          server, so AI assistants can look up server software, versions, builds, download links and default configs for
+          you. It needs no account or API key and is read-only.
         </p>
         <CodeBlock code={url} />
 

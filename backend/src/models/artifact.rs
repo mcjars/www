@@ -1,4 +1,7 @@
-use super::build::InstallationStepRemove;
+use super::{
+    build::InstallationStepRemove,
+    r#type::{ServerSoftwareKind, V4_SOFTWARE},
+};
 use serde::{Deserialize, Serialize};
 use sqlx::prelude::Type;
 use std::collections::BTreeMap;
@@ -123,12 +126,20 @@ pub struct ApiBuildArtifactV4 {
     pub runtime: ArtifactRuntime,
     #[schema(inline)]
     pub launch: Option<ArtifactLaunch>,
+    pub eula_required: bool,
 
     pub installation: Vec<Vec<ApiInstallationStepV4>>,
 }
 
 impl ApiBuildArtifactV4 {
     pub fn aggregate_sql(builds_table: &str) -> compact_str::CompactString {
+        let eula_types = V4_SOFTWARE
+            .iter()
+            .filter(|software| matches!(software.kind(), ServerSoftwareKind::Server))
+            .map(|software| software.type_name())
+            .collect::<Vec<_>>()
+            .join(",");
+
         compact_str::format_compact!(
             r#"(
                 SELECT COALESCE(JSONB_AGG(JSONB_BUILD_OBJECT(
@@ -158,6 +169,14 @@ impl ApiBuildArtifactV4 {
                         )
                     ) ELSE build_artifacts.runtime END,
                     'launch', build_artifacts.launch,
+                    'eula_required', {builds_table}.type = ANY('{{{eula_types}}}'::server_type[]) AND COALESCE((
+                        SELECT
+                            minecraft_versions.created >= '2014-07-10 14:28:48'
+                            OR minecraft_versions.id IN ('1.7.10-pre2', '1.7.10-pre3', '1.7.10-pre4')
+                            OR (minecraft_versions.id = '1.7.10' AND {builds_table}.type <> 'PAPER')
+                        FROM minecraft_versions
+                        WHERE minecraft_versions.id = {builds_table}.version_id
+                    ), false),
                     'installation', build_artifacts.installation
                 ) ORDER BY build_artifacts.id), '[]')
                 FROM build_artifacts

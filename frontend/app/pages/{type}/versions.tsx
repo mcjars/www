@@ -1,18 +1,8 @@
-import bytes from 'bytes';
-import {
-  ChevronDown,
-  DownloadIcon,
-  ExternalLinkIcon,
-  ListIcon,
-  RefreshCwIcon,
-  SearchIcon,
-  TriangleAlertIcon,
-} from 'lucide-react';
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { ExternalLinkIcon, SearchIcon, TriangleAlertIcon } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useLocalStorage } from 'usehooks-ts';
-import apiGetBuilds, { Artifact } from '~/api/builds/index.ts';
 import apiGetSoftware from '~/api/software.ts';
 import apiGetVersions, { Version } from '~/api/versions.ts';
 import SoftwareIcon from '~/components/software-icon.tsx';
@@ -20,8 +10,6 @@ import { Alert, AlertDescription } from '~/components/ui/alert.tsx';
 import { Badge } from '~/components/ui/badge.tsx';
 import { Button } from '~/components/ui/button.tsx';
 import { Card } from '~/components/ui/card.tsx';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '~/components/ui/collapsible.tsx';
-import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from '~/components/ui/drawer.tsx';
 import { Input } from '~/components/ui/input.tsx';
 import {
   Pagination,
@@ -32,11 +20,11 @@ import {
   PaginationNext,
   PaginationPrevious,
 } from '~/components/ui/pagination.tsx';
-import { Popover, PopoverContent, PopoverTrigger } from '~/components/ui/popover.tsx';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select.tsx';
 import { Skeleton } from '~/components/ui/skeleton.tsx';
 import { ResponsiveTooltip, Tooltip, TooltipContent, TooltipTrigger } from '~/components/ui/tooltip.tsx';
 import { useIsMobile } from '~/hooks/use-mobile.tsx';
+import { getRuntimeLabel } from '~/lib/artifacts.ts';
 import { isSameTypeId } from '~/lib/utils.ts';
 
 const VERSION_TYPES: Record<string, Version['type']> = {
@@ -46,26 +34,9 @@ const VERSION_TYPES: Record<string, Version['type']> = {
   alpha: 'alpha',
 };
 
-const RUNTIME_NAMES = { java: 'Java', python: 'Python', php: 'PHP' };
-
-const getRuntimeLabel = ({ runtime }: Artifact) =>
-  runtime.type === 'native' ? null : `${RUNTIME_NAMES[runtime.type]} ${runtime.version}`;
-
-const OS_NAMES = { linux: 'Linux', windows: 'Windows', macos: 'macOS', android: 'Android' };
-
-const getPlatformLabel = ({ platform }: Artifact) =>
-  platform && [OS_NAMES[platform.os], platform.arch, platform.libc].filter(Boolean).join(' ');
-
-const getDownloadSize = ({ installation }: Artifact) =>
-  bytes(
-    installation
-      .flat()
-      .filter((step) => step.type === 'download')
-      .reduce((a, c) => a + c.size, 0),
-  );
-
 export default function PageTypeVersions() {
   const { type = '' } = useParams<{ type: string }>();
+  const location = useLocation();
   const navigate = useNavigate();
 
   const mobile = useIsMobile(1280);
@@ -98,28 +69,31 @@ export default function PageTypeVersions() {
   const versionType = searchParams.get('type') ?? undefined;
   const search = searchParams.get('search') ?? undefined;
   const setSearch = (value?: string | null) => setParam('search', value);
-  const browse = searchParams.get('browse') ?? undefined;
-  const setBrowse = (value?: string | null) => setParam('browse', value);
   const versionPage = getNumberParam('page');
   const setVersionPage = (value?: number | null) => setParam('page', value);
-  const buildSearch = searchParams.get('buildSearch') ?? undefined;
-  const setBuildSearch = (value?: string | null) => setParam('buildSearch', value);
   const displayMode = searchParams.get('display') ?? undefined;
   const setDisplayMode = (value?: string | null) => setParam('display', value);
-  const [installScript, setInstallScript] = useLocalStorage<'bash' | 'mcvcli'>('install-script', 'bash');
   const [versionsPerPage, setVersionsPerPage] = useLocalStorage<number>('versions-per-page', 24);
   const [hasCustomVersionsPerPage, setHasCustomVersionsPerPage] = useLocalStorage<boolean>(
     'versions-per-page-customized',
     false,
   );
-  const [buildsPerPage, setBuildsPerPage] = useLocalStorage<number>('builds-per-page', 20);
   const [compactColumns, setCompactColumns] = useState(1);
   const versionsContainerRef = useRef<HTMLDivElement>(null);
-  const buildsScrollRef = useRef<HTMLDivElement>(null);
-  const buildsSentinelRef = useRef<HTMLDivElement>(null);
 
   const currentVersionPage = Math.max(versionPage ?? 1, 1);
   const effectiveDisplayMode = displayMode ?? (mobile ? 'list' : 'compact');
+
+  useEffect(() => {
+    const browse = searchParams.get('browse');
+    if (!browse) return;
+
+    const params = new URLSearchParams();
+    const buildSearch = searchParams.get('buildSearch');
+    if (buildSearch) params.set('search', buildSearch);
+
+    navigate(`/${type}/versions/${encodeURIComponent(browse)}?${params.toString()}`, { replace: true });
+  }, [type, searchParams, navigate]);
 
   const { data: software } = useQuery({ queryKey: ['software'], queryFn: () => apiGetSoftware() });
 
@@ -134,57 +108,7 @@ export default function PageTypeVersions() {
       }),
   });
 
-  const {
-    data: buildsResponse,
-    fetchNextPage: fetchNextBuildPage,
-    hasNextPage: hasNextBuildPage,
-    isFetchingNextPage: isFetchingNextBuildPage,
-  } = useInfiniteQuery({
-    queryKey: ['builds', type, browse, buildSearch ?? '', buildsPerPage],
-    queryFn: ({ pageParam }) =>
-      apiGetBuilds(type, browse as string, {
-        page: pageParam,
-        perPage: buildsPerPage,
-        search: buildSearch ?? '',
-      }),
-    initialPageParam: 1,
-    getNextPageParam: (lastPage) =>
-      lastPage.page * lastPage.per_page < lastPage.total ? lastPage.page + 1 : undefined,
-    enabled: Boolean(browse),
-  });
-
   const versions = versionsResponse?.data;
-  const builds = useMemo(() => buildsResponse?.pages.flatMap((page) => page.data), [buildsResponse]);
-  const buildTotal = buildsResponse?.pages[0]?.total ?? null;
-
-  const expectedBuildCount = useMemo(
-    () => (!browse ? 0 : (buildTotal ?? versions?.find((version) => version.id === browse)?.builds ?? 0)),
-    [buildTotal, versions, browse],
-  );
-
-  useEffect(() => {
-    setParam('buildSearch', '');
-  }, [browse, setParam]);
-
-  useEffect(() => {
-    if (!browse) return;
-    const root = buildsScrollRef.current;
-    const sentinel = buildsSentinelRef.current;
-    if (!root || !sentinel) return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0]?.isIntersecting && hasNextBuildPage && !isFetchingNextBuildPage) {
-          fetchNextBuildPage();
-        }
-      },
-      { root, rootMargin: '200px' },
-    );
-
-    observer.observe(sentinel);
-    return () => observer.disconnect();
-  }, [browse, builds, hasNextBuildPage, isFetchingNextBuildPage, fetchNextBuildPage]);
-
   useEffect(() => {
     const updateColumns = () => {
       if (effectiveDisplayMode !== 'compact' || mobile) {
@@ -225,15 +149,15 @@ export default function PageTypeVersions() {
     }
   }, [hasCustomVersionsPerPage, recommendedVersionsPerPage, versionsPerPage, setVersionsPerPage]);
 
-  useEffect(() => {
-    setParam('page', 1);
-  }, [versionsPerPage, setParam]);
-
   const typeData = useMemo(() => software?.find((entry) => isSameTypeId(entry.id, type)), [software, type]);
 
   const totalVersionPages = versionsResponse
     ? Math.max(1, Math.ceil(versionsResponse.total / versionsResponse.per_page))
     : 1;
+
+  useEffect(() => {
+    if (versionsResponse && currentVersionPage > totalVersionPages) setParam('page', totalVersionPages);
+  }, [versionsResponse, currentVersionPage, totalVersionPages, setParam]);
 
   const getVersionPageNumbers = useMemo(() => {
     const pages: (number | string)[] = [];
@@ -268,7 +192,6 @@ export default function PageTypeVersions() {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       if (!isPrevKey(event) && !isNextKey(event)) return;
       if (isTypingTarget(event.target)) return;
-      if (browse) return;
 
       event.preventDefault();
       if (isPrevKey(event)) {
@@ -281,7 +204,7 @@ export default function PageTypeVersions() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [browse, currentVersionPage, totalVersionPages, setParam]);
+  }, [currentVersionPage, totalVersionPages, setParam]);
 
   const versionCount = versionsResponse?.total ?? null;
 
@@ -301,6 +224,8 @@ export default function PageTypeVersions() {
         <Select
           value={hasCustomVersionsPerPage ? String(versionsPerPage) : 'auto'}
           onValueChange={(value) => {
+            setVersionPage(1);
+
             if (value === 'auto') {
               setHasCustomVersionsPerPage(false);
               setVersionsPerPage(recommendedVersionsPerPage);
@@ -377,29 +302,6 @@ export default function PageTypeVersions() {
       </div>
     );
   };
-
-  const renderBuildsHeader = () => (
-    <div className={'flex flex-row flex-wrap items-center justify-end gap-2'}>
-      {buildTotal !== null && (
-        <span className={'mr-auto text-sm text-muted-foreground'}>
-          {buildTotal.toLocaleString()} build{buildTotal === 1 ? '' : 's'}
-        </span>
-      )}
-
-      <Select value={String(buildsPerPage)} onValueChange={(value) => setBuildsPerPage(Number(value))}>
-        <SelectTrigger className={'w-36'}>
-          <SelectValue placeholder={'Page Size'} />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={'10'}>10 / page</SelectItem>
-          <SelectItem value={'20'}>20 / page</SelectItem>
-          <SelectItem value={'50'}>50 / page</SelectItem>
-          <SelectItem value={'100'}>100 / page</SelectItem>
-          <SelectItem value={'200'}>200 / page</SelectItem>
-        </SelectContent>
-      </Select>
-    </div>
-  );
 
   return (
     <>
@@ -542,9 +444,14 @@ export default function PageTypeVersions() {
                   </div>
 
                   <div className={'flex flex-row items-center'}>
-                    <Button variant={'outline'} onClick={() => setBrowse(version.id)} disabled={Boolean(browse)}>
-                      <SearchIcon size={16} />
-                      Browse
+                    <Button variant={'outline'} asChild>
+                      <Link
+                        to={`/${type}/versions/${encodeURIComponent(version.id)}`}
+                        state={{ versionsSearch: location.search }}
+                      >
+                        <SearchIcon size={16} />
+                        Browse
+                      </Link>
                     </Button>
                   </div>
                 </div>
@@ -556,183 +463,6 @@ export default function PageTypeVersions() {
       </div>
 
       <div className={'pb-2'}>{renderVersionPagination('bottom')}</div>
-
-      <Drawer open={Boolean(browse)} onClose={() => setBrowse(undefined)} setBackgroundColorOnScale={false}>
-        <DrawerContent className={'w-full max-w-5xl mx-auto'} onPointerDownOutside={() => setBrowse(undefined)}>
-          <DrawerHeader>
-            <DrawerTitle>Browse {browse}</DrawerTitle>
-          </DrawerHeader>
-          <div ref={buildsScrollRef} className={'p-4 h-full max-h-96 overflow-y-auto'}>
-            <div className={'mb-3 flex flex-row items-center'}>
-              <Input
-                placeholder={'Search Build'}
-                value={buildSearch ?? ''}
-                onChange={(e) => setBuildSearch(e.target.value)}
-              />
-            </div>
-
-            <div className={'mb-3'}>{renderBuildsHeader()}</div>
-            {!browse ? (
-              <div className={'h-32'} />
-            ) : !builds ? (
-              <>
-                <Skeleton className={'h-16 rounded-xl mb-2'} />
-                <Skeleton className={'h-16 rounded-xl mb-2'} />
-                {expectedBuildCount > 2 && <Skeleton className={'h-16 rounded-xl mb-2'} />}
-                {expectedBuildCount > 3 && <Skeleton className={'h-16 rounded-xl mb-2'} />}
-                {expectedBuildCount > 4 && <Skeleton className={'h-16 rounded-xl mb-2'} />}
-              </>
-            ) : (
-              <>
-                {builds.map((build, i) => (
-                  <Card key={build.uuid} className={'mb-2 p-3 pr-4'}>
-                    <Collapsible defaultOpen={i === 0} className={'group/collapsible-build'}>
-                      <div className={'flex flex-row items-center justify-between'}>
-                        <div className={'flex flex-row items-center'}>
-                          <SoftwareIcon icon={typeData?.icon} className={'h-12 w-12 rounded-md'} />
-                          <div className={'flex flex-col ml-2'}>
-                            <h1
-                              className={'text-xl font-semibold flex md:flex-row flex-col md:items-center items-start'}
-                            >
-                              {build.name}
-                              <Badge
-                                className={'ml-2'}
-                                variant={['stable', 'recommended'].includes(build.channel) ? 'outline' : 'destructive'}
-                              >
-                                {build.channel[0].toUpperCase() + build.channel.slice(1)}
-                              </Badge>
-                            </h1>
-                            <p className={'text-sm text-gray-500'}>
-                              {build.artifacts.map(getDownloadSize).join(' / ')},{' '}
-                              {build.created
-                                ? new Date(build.created).toLocaleDateString()
-                                : `${build.changes.length} Change${build.changes.length === 1 ? '' : 's'}`}
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className={'flex flex-row items-center'}>
-                          {build.changes.length > 0 && (
-                            <Popover modal>
-                              <PopoverTrigger>
-                                <Button variant={'outline'} className={'mr-2 hidden md:flex'}>
-                                  <ListIcon size={16} />
-                                  Changes
-                                </Button>
-                              </PopoverTrigger>
-                              <PopoverContent align={'start'} className={'max-h-32 overflow-y-scroll'}>
-                                <div className={'flex flex-col'}>
-                                  {build.changes.map((c, i) => (
-                                    <p key={i} className={'text-xs'}>
-                                      - {c}
-                                    </p>
-                                  ))}
-                                </div>
-                              </PopoverContent>
-                            </Popover>
-                          )}
-
-                          <Button
-                            variant={'outline'}
-                            className={'mr-2'}
-                            onClick={() => {
-                              const params = new URLSearchParams();
-                              if (browse) params.set('version', browse);
-                              params.set('build', build.uuid);
-                              navigate(`/${type}/config?${params.toString()}`);
-                            }}
-                          >
-                            Browse Configs
-                          </Button>
-
-                          <CollapsibleTrigger>
-                            <Button>
-                              Install
-                              <ChevronDown
-                                size={16}
-                                className={'transition-transform group-data-[state=open]/collapsible-build:rotate-180'}
-                              />
-                            </Button>
-                          </CollapsibleTrigger>
-                        </div>
-                      </div>
-
-                      <CollapsibleContent className={'mt-2 flex flex-row items-end justify-between'}>
-                        <div className={'flex flex-col'}>
-                          {build.artifacts.map((artifact, i) => (
-                            <div key={i} className={'mb-2'}>
-                              {artifact.platform && (
-                                <h2 className={'text-sm font-semibold'}>{getPlatformLabel(artifact)}</h2>
-                              )}
-
-                              {artifact.installation.flat().map((step, i) => (
-                                <div key={i} className={'flex flex-row items-center mt-2'}>
-                                  {step.type[0].toUpperCase() + step.type.slice(1)}
-
-                                  <div className={'mx-1'} />
-
-                                  {step.type === 'download' && (
-                                    <a href={step.url} download>
-                                      <Button className={'w-fit'} variant={'outline'}>
-                                        <DownloadIcon size={16} />
-                                        {step.file}
-                                      </Button>
-                                    </a>
-                                  )}
-                                  {step.type === 'remove' && (
-                                    <code className={'border rounded-md p-1 px-3 w-fit'}>{step.location}</code>
-                                  )}
-                                  {step.type === 'unzip' && (
-                                    <div className={'flex flex-row items-center'}>
-                                      <code className={'border rounded-md p-1 px-3 w-fit'}>{step.file}</code>
-
-                                      <p className={'mx-2'}>to</p>
-
-                                      <code className={'border rounded-md p-1 px-3 w-fit'}>{step.location}</code>
-
-                                      {step.keep && (
-                                        <p className={'ml-2 text-sm text-gray-500'}>keeps {step.keep.join(', ')}</p>
-                                      )}
-                                    </div>
-                                  )}
-                                </div>
-                              ))}
-                            </div>
-                          ))}
-                        </div>
-
-                        {typeData?.kind !== 'server_bedrock' && (
-                          <div className={'w-3/5 hidden md:flex flex-row items-center'}>
-                            <Input
-                              className={'disabled:pointer-events-auto'}
-                              value={
-                                installScript === 'bash'
-                                  ? `bash <(curl -s ${window.location.protocol}//${window.location.hostname}/install.sh) ${build.uuid}`
-                                  : `mcvcli install --file=install --build=${build.uuid}`
-                              }
-                              disabled
-                            />
-                            <Button
-                              variant={'outline'}
-                              className={'ml-2'}
-                              onClick={() => setInstallScript((prev) => (prev === 'bash' ? 'mcvcli' : 'bash'))}
-                            >
-                              <RefreshCwIcon size={16} />
-                            </Button>
-                          </div>
-                        )}
-                      </CollapsibleContent>
-                    </Collapsible>
-                  </Card>
-                ))}
-                {!builds.length && <p className={'text-center text-gray-500'}>No builds found.</p>}
-                {isFetchingNextBuildPage && <Skeleton className={'h-16 rounded-xl mb-2'} />}
-                <div ref={buildsSentinelRef} className={'h-px w-full'} />
-              </>
-            )}
-          </div>
-        </DrawerContent>
-      </Drawer>
     </>
   );
 }
