@@ -122,7 +122,7 @@ function Step({
   );
 }
 
-function DownloadRow({ step }: { step: DownloadStep }) {
+function DownloadRow({ step, label }: { step: DownloadStep; label?: string }) {
   const archive = isArchive(step);
   const Icon = archive ? FileArchiveIcon : FileBoxIcon;
   const path = step.file.split('/');
@@ -135,7 +135,7 @@ function DownloadRow({ step }: { step: DownloadStep }) {
       <Icon size={24} className={'shrink-0 text-muted-foreground'} aria-hidden />
       <div className={'min-w-40 flex-1'}>
         <p className={'flex flex-row flex-wrap items-center gap-2 font-medium'}>
-          <span className={'break-all'}>{archive ? 'Server files (.zip)' : name}</span>
+          <span className={'break-all'}>{label ?? (archive ? 'Server files (.zip)' : name)}</span>
           {step.file.startsWith('cache/') && <Badge variant={'outline'}>Optional</Badge>}
         </p>
         <p className={'text-sm text-muted-foreground'}>
@@ -164,7 +164,21 @@ function RuntimeStep({ artifact }: { artifact: Artifact }) {
 
   if (runtime.type === 'native') return null;
   if (runtime.type !== 'java') {
-    return <Step icon={CoffeeIcon} title={`Install ${getRuntimeLabel(artifact)}`} />;
+    const libraries = runtime.type === 'python' ? (runtime.required_libs ?? []) : [];
+
+    return (
+      <Step
+        icon={CoffeeIcon}
+        title={`Install ${getRuntimeLabel(artifact)}`}
+        description={
+          libraries.length > 0 && (
+            <>
+              Your system also needs these libraries: <InlineCode>{libraries.join(', ')}</InlineCode>
+            </>
+          )
+        }
+      />
+    );
   }
 
   // Adoptium has no builds below Java 8
@@ -244,7 +258,8 @@ export default function InstallGuide({ build, kind }: { build: Build; kind: Soft
   const { runtime } = artifact;
   const steps = artifact.installation.flat();
   const downloads = steps.filter((step) => step.type === 'download');
-  const unzip = steps.find((step) => step.type === 'unzip');
+  const archives = steps.filter((step) => step.type === 'unzip');
+  const keep = archives.flatMap((step) => step.keep ?? []);
   const replacedFolders = steps.flatMap((step) =>
     step.type === 'remove' && !downloads.some(({ file }) => file === step.location) ? [step.location] : [],
   );
@@ -284,17 +299,23 @@ export default function InstallGuide({ build, kind }: { build: Build; kind: Soft
           >
             <ul className={'mt-3 flex flex-col gap-2'}>
               {downloads.map((step) => (
-                <DownloadRow key={step.file} step={step} />
+                <DownloadRow
+                  key={step.file}
+                  step={step}
+                  label={
+                    archives.length > 1 && isArchive(step) ? new URL(step.url).pathname.split('/').pop() : undefined
+                  }
+                />
               ))}
             </ul>
           </Step>
-          {unzip && (
+          {archives.length > 0 && (
             <Step
               icon={PackageOpenIcon}
-              title={'Unpack the zip into your server folder'}
-              description={'You can delete the zip afterwards.'}
+              title={`Unpack the ${archives.length > 1 ? 'zips' : 'zip'} into your server folder`}
+              description={`You can delete ${archives.length > 1 ? 'them' : 'the zip'} afterwards.`}
             >
-              {(replacedFolders.length > 0 || unzip.keep) && (
+              {(replacedFolders.length > 0 || keep.length > 0) && (
                 <div className={'mt-3 rounded-md border bg-sidebar p-3 text-sm'}>
                   <p className={'font-medium'}>Updating an existing server?</p>
                   {replacedFolders.map((folder) => (
@@ -302,13 +323,13 @@ export default function InstallGuide({ build, kind }: { build: Build; kind: Soft
                       Delete the old <InlineCode>{folder}</InlineCode> folder before you unpack.
                     </p>
                   ))}
-                  {unzip.keep && (
+                  {keep.length > 0 && (
                     <>
                       <p className={'mt-1 text-muted-foreground'}>
                         Don't overwrite these files, they hold your settings:
                       </p>
                       <ul className={'mt-2 flex flex-row flex-wrap gap-1.5'}>
-                        {unzip.keep.map((file) => (
+                        {keep.map((file) => (
                           <li key={file}>
                             <InlineCode>{file}</InlineCode>
                           </li>
@@ -327,8 +348,9 @@ export default function InstallGuide({ build, kind }: { build: Build; kind: Soft
               title={'Start the server'}
               description={
                 <>
-                  Open a terminal in your server folder and run this command.
-                  {runtime.type === 'native' &&
+                  Open {artifact.platform?.os === 'windows' ? 'PowerShell' : 'a terminal'} in your server folder and run
+                  this command.
+                  {'min_glibc' in runtime &&
                     runtime.min_glibc &&
                     ` Your system needs glibc ${runtime.min_glibc} or newer.`}
                 </>
@@ -353,7 +375,7 @@ export default function InstallGuide({ build, kind }: { build: Build; kind: Soft
               ) : (
                 <>
                   Open a terminal in your server folder and run this command. It needs <InlineCode>curl</InlineCode>
-                  {unzip && (
+                  {archives.length > 0 && (
                     <>
                       {' '}
                       and <InlineCode>unzip</InlineCode>
@@ -378,7 +400,7 @@ export default function InstallGuide({ build, kind }: { build: Build; kind: Soft
                 Replaces the <InlineCode>{replacedFolders.join(', ')}</InlineCode> folder if there is one.
               </p>
             )}
-            {unzip?.keep && (
+            {keep.length > 0 && (
               <p className={'mt-2 text-sm text-muted-foreground'}>Keeps your settings when you update a server.</p>
             )}
           </Step>

@@ -27,11 +27,16 @@ export function getStartCommand(
   { memory, nogui }: { memory: number; nogui: boolean },
 ) {
   if (launch) {
-    const command = [
-      ...Object.entries(launch.env ?? {}).map(([name, value]) => `${name}=${value}`),
-      ...launch.args,
+    const env = Object.entries(launch.env ?? {});
+    if (platform?.os !== 'windows')
+      return [...env.map(([name, value]) => `${name}=${value}`), ...launch.args].join(' ');
+
+    const [program, ...args] = launch.args;
+    return [
+      ...env.map(([name, value]) => `$env:${name}='${value}';`),
+      program.endsWith('.exe') ? `.\\${program}` : program,
+      ...args,
     ].join(' ');
-    return platform?.os === 'windows' ? `.\\${command}` : command;
   }
   if (runtime.type !== 'java') return null;
 

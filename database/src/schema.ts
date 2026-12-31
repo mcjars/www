@@ -51,10 +51,13 @@ export const types = [
 	'PLUTO',
 	'BEDROCK',
 	'POWERNUKKITX',
-	'POCKETMINE'
+	'POCKETMINE',
+	'NUKKIT',
+	'POWERNUKKIT',
+	'ENDSTONE'
 ] as const
 
-export const bedrockTypes: readonly string[] = ['BEDROCK', 'POWERNUKKITX', 'POCKETMINE']
+export const bedrockTypes: readonly string[] = ['BEDROCK', 'POWERNUKKITX', 'POCKETMINE', 'NUKKIT', 'POWERNUKKIT', 'ENDSTONE']
 
 export const channels = [
 	'RECOMMENDED',

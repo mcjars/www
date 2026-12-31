@@ -160,6 +160,22 @@ fn properties_masks_management_secret() {
 }
 
 #[test]
+fn properties_masks_rcon_password_only_when_set() {
+    let out = text(
+        "server.properties",
+        "management-server-secret=hunter2\nrcon.password=hunter3\n",
+    );
+    assert_eq!(
+        out.lines().collect::<Vec<_>>(),
+        ["management-server-secret=xxx", "rcon.password=xxx"]
+    );
+    assert_eq!(
+        text("server.properties", "rcon.password=\n").trim_end(),
+        "rcon.password="
+    );
+}
+
+#[test]
 fn toml_duplicate_keys_are_accepted() {
     assert!(format("a.toml", "a = 1\na = 2\n").is_ok());
     assert!(format("a.toml", "[t]\na = 1\na = 'x'\n").is_ok());

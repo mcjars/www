@@ -68,7 +68,11 @@ pub fn format(
         for line in data.iter_mut() {
             if line.starts_with("management-server-secret=") {
                 *line = "management-server-secret=xxx";
-                break;
+            } else if line
+                .strip_prefix("rcon.password=")
+                .is_some_and(|password| !password.is_empty())
+            {
+                *line = "rcon.password=xxx";
             }
         }
 

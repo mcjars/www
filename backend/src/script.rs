@@ -159,7 +159,10 @@ impl InstallScript<'_> {
     fn requirement(&self) -> Option<String> {
         match &self.artifact.runtime {
             ArtifactRuntime::Java(java) => Some(format!("Java {}", java.version)),
-            ArtifactRuntime::Python(python) => Some(format!("Python {}", python.version)),
+            ArtifactRuntime::Python(python) => Some(match &python.min_glibc {
+                Some(glibc) => format!("Python {} and glibc {glibc} or newer", python.version),
+                None => format!("Python {}", python.version),
+            }),
             ArtifactRuntime::Php(php) => Some(format!("PHP {}", php.version)),
             ArtifactRuntime::Native(native) => native
                 .min_glibc

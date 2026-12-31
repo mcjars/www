@@ -276,6 +276,35 @@ type Config = typeof configs[string]
 			format: 'YAML',
 			aliases: ['pocketmine.yml']
 		}
+	},
+	NUKKIT: {
+		'server.properties': {
+			type: 'NUKKIT',
+			format: 'PROPERTIES',
+			aliases: ['server.properties']
+		}, 'nukkit.yml': {
+			type: 'NUKKIT',
+			format: 'YAML',
+			aliases: ['nukkit.yml']
+		}
+	},
+	POWERNUKKIT: {
+		'server.properties': {
+			type: 'POWERNUKKIT',
+			format: 'PROPERTIES',
+			aliases: ['server.properties']
+		}, 'nukkit.yml': {
+			type: 'POWERNUKKIT',
+			format: 'YAML',
+			aliases: ['nukkit.yml']
+		}
+	},
+	ENDSTONE: {
+		'endstone.toml': {
+			type: 'ENDSTONE',
+			format: 'TOML',
+			aliases: ['endstone.toml']
+		}
 	}
 }
 

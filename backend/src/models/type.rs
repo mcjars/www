@@ -57,7 +57,7 @@ pub const V3_TYPES: [ServerType; 28] = [
     ServerType::Pluto,
 ];
 
-pub const V4_SOFTWARE: [ServerSoftware; 31] = [
+pub const V4_SOFTWARE: [ServerSoftware; 34] = [
     ServerSoftware::Vanilla,
     ServerSoftware::Paper,
     ServerSoftware::Pufferfish,
@@ -87,8 +87,11 @@ pub const V4_SOFTWARE: [ServerSoftware; 31] = [
     ServerSoftware::Youer,
     ServerSoftware::Pluto,
     ServerSoftware::Bedrock,
+    ServerSoftware::Endstone,
     ServerSoftware::Powernukkitx,
     ServerSoftware::Pocketmine,
+    ServerSoftware::Nukkit,
+    ServerSoftware::Powernukkit,
 ];
 
 #[derive(ToSchema, Serialize, Deserialize, Clone)]
@@ -312,6 +315,9 @@ pub enum ServerSoftware {
     Bedrock,
     Powernukkitx,
     Pocketmine,
+    Nukkit,
+    Powernukkit,
+    Endstone,
 }
 
 impl From<ServerType> for ServerSoftware {
@@ -359,6 +365,9 @@ impl FromStr for ServerSoftware {
             "bedrock" => Ok(ServerSoftware::Bedrock),
             "powernukkitx" => Ok(ServerSoftware::Powernukkitx),
             "pocketmine" => Ok(ServerSoftware::Pocketmine),
+            "nukkit" => Ok(ServerSoftware::Nukkit),
+            "powernukkit" => Ok(ServerSoftware::Powernukkit),
+            "endstone" => Ok(ServerSoftware::Endstone),
             _ => ServerType::from_str(s).map(Self::from),
         }
     }
@@ -580,9 +589,12 @@ impl ServerSoftware {
             ServerSoftware::Velocity | ServerSoftware::Nanolimbo | ServerSoftware::VelocityCtd => {
                 VersionAxis::Project
             }
-            ServerSoftware::Bedrock | ServerSoftware::Powernukkitx | ServerSoftware::Pocketmine => {
-                VersionAxis::Bedrock
-            }
+            ServerSoftware::Bedrock
+            | ServerSoftware::Powernukkitx
+            | ServerSoftware::Pocketmine
+            | ServerSoftware::Nukkit
+            | ServerSoftware::Powernukkit
+            | ServerSoftware::Endstone => VersionAxis::Bedrock,
             _ => VersionAxis::Minecraft,
         }
     }
@@ -595,9 +607,12 @@ impl ServerSoftware {
             | ServerSoftware::Bungeecord
             | ServerSoftware::VelocityCtd => ServerSoftwareKind::Proxy,
             ServerSoftware::LoohpLimbo | ServerSoftware::Nanolimbo => ServerSoftwareKind::Limbo,
-            ServerSoftware::Bedrock | ServerSoftware::Powernukkitx | ServerSoftware::Pocketmine => {
-                ServerSoftwareKind::ServerBedrock
-            }
+            ServerSoftware::Bedrock
+            | ServerSoftware::Powernukkitx
+            | ServerSoftware::Pocketmine
+            | ServerSoftware::Nukkit
+            | ServerSoftware::Powernukkit
+            | ServerSoftware::Endstone => ServerSoftwareKind::ServerBedrock,
             _ => ServerSoftwareKind::Server,
         }
     }
@@ -607,6 +622,7 @@ impl ServerSoftware {
         match self {
             ServerSoftware::Bedrock => ServerSoftwareRuntime::Native,
             ServerSoftware::Pocketmine => ServerSoftwareRuntime::Php,
+            ServerSoftware::Endstone => ServerSoftwareRuntime::Python,
             _ => ServerSoftwareRuntime::Java,
         }
     }
@@ -1273,6 +1289,63 @@ fn default_type_infos(env: &crate::env::Env) -> IndexMap<ServerSoftware, ServerT
                 deprecated: false,
                 experimental: false,
                 description: "A Minecraft: Bedrock Edition server written in PHP with a plugin API, builds after 5.44.3 come from the Axolotl-PM fork.".into(),
+                categories: vec![],
+                compatibility: vec![],
+                builds: 0,
+                versions: ServerTypeVersions {
+                    minecraft: 0,
+                    project: 0,
+                },
+            },
+        ),
+        (
+            ServerSoftware::Nukkit,
+            ServerTypeInfo {
+                name: "Nukkit".into(),
+                icon: compact_str::format_compact!("{}/icons/nukkit.png", env.s3_url),
+                color: "#D0142D".into(),
+                homepage: "https://github.com/CloudburstMC/Nukkit".into(),
+                deprecated: false,
+                experimental: false,
+                description: "A Minecraft: Bedrock Edition server written in Java with a plugin API.".into(),
+                categories: vec![],
+                compatibility: vec![],
+                builds: 0,
+                versions: ServerTypeVersions {
+                    minecraft: 0,
+                    project: 0,
+                },
+            },
+        ),
+        (
+            ServerSoftware::Powernukkit,
+            ServerTypeInfo {
+                name: "PowerNukkit".into(),
+                icon: compact_str::format_compact!("{}/icons/powernukkit.png", env.s3_url),
+                color: "#3FA0F5".into(),
+                homepage: "https://github.com/PowerNukkit/PowerNukkit".into(),
+                deprecated: true,
+                experimental: false,
+                description: "Fork of Nukkit with more vanilla features, builds before 1.5.2.1-PN are vulnerable to Log4Shell.".into(),
+                categories: vec![],
+                compatibility: vec![],
+                builds: 0,
+                versions: ServerTypeVersions {
+                    minecraft: 0,
+                    project: 0,
+                },
+            },
+        ),
+        (
+            ServerSoftware::Endstone,
+            ServerTypeInfo {
+                name: "Endstone".into(),
+                icon: compact_str::format_compact!("{}/icons/endstone.png", env.s3_url),
+                color: "#DDDFA5".into(),
+                homepage: "https://endstone.dev".into(),
+                deprecated: false,
+                experimental: false,
+                description: "Plugin API for the official Minecraft: Bedrock Edition server with support for Python and C++ plugins.".into(),
                 categories: vec![],
                 compatibility: vec![],
                 builds: 0,
