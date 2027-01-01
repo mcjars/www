@@ -57,7 +57,7 @@ pub const V3_TYPES: [ServerType; 28] = [
     ServerType::Pluto,
 ];
 
-pub const V4_SOFTWARE: [ServerSoftware; 34] = [
+pub const V4_SOFTWARE: [ServerSoftware; 40] = [
     ServerSoftware::Vanilla,
     ServerSoftware::Paper,
     ServerSoftware::Pufferfish,
@@ -88,10 +88,16 @@ pub const V4_SOFTWARE: [ServerSoftware; 34] = [
     ServerSoftware::Pluto,
     ServerSoftware::Bedrock,
     ServerSoftware::Endstone,
-    ServerSoftware::Powernukkitx,
-    ServerSoftware::Pocketmine,
     ServerSoftware::Nukkit,
     ServerSoftware::Powernukkit,
+    ServerSoftware::Powernukkitx,
+    ServerSoftware::Lumi,
+    ServerSoftware::Allay,
+    ServerSoftware::Pocketmine,
+    ServerSoftware::Altay,
+    ServerSoftware::Betteraltay,
+    ServerSoftware::Geyser,
+    ServerSoftware::Waterdogpe,
 ];
 
 #[derive(ToSchema, Serialize, Deserialize, Clone)]
@@ -133,6 +139,7 @@ pub enum ServerSoftwareKind {
     Server,
     ServerBedrock,
     Proxy,
+    ProxyBedrock,
     Limbo,
 }
 
@@ -318,6 +325,12 @@ pub enum ServerSoftware {
     Nukkit,
     Powernukkit,
     Endstone,
+    Allay,
+    Lumi,
+    Betteraltay,
+    Altay,
+    Geyser,
+    Waterdogpe,
 }
 
 impl From<ServerType> for ServerSoftware {
@@ -368,6 +381,12 @@ impl FromStr for ServerSoftware {
             "nukkit" => Ok(ServerSoftware::Nukkit),
             "powernukkit" => Ok(ServerSoftware::Powernukkit),
             "endstone" => Ok(ServerSoftware::Endstone),
+            "allay" => Ok(ServerSoftware::Allay),
+            "lumi" => Ok(ServerSoftware::Lumi),
+            "betteraltay" => Ok(ServerSoftware::Betteraltay),
+            "altay" => Ok(ServerSoftware::Altay),
+            "geyser" => Ok(ServerSoftware::Geyser),
+            "waterdogpe" => Ok(ServerSoftware::Waterdogpe),
             _ => ServerType::from_str(s).map(Self::from),
         }
     }
@@ -586,15 +605,21 @@ impl ServerSoftware {
     #[inline]
     pub const fn version_axis(self) -> VersionAxis {
         match self {
-            ServerSoftware::Velocity | ServerSoftware::Nanolimbo | ServerSoftware::VelocityCtd => {
-                VersionAxis::Project
-            }
+            ServerSoftware::Velocity
+            | ServerSoftware::Nanolimbo
+            | ServerSoftware::VelocityCtd
+            | ServerSoftware::Geyser
+            | ServerSoftware::Waterdogpe => VersionAxis::Project,
             ServerSoftware::Bedrock
             | ServerSoftware::Powernukkitx
             | ServerSoftware::Pocketmine
             | ServerSoftware::Nukkit
             | ServerSoftware::Powernukkit
-            | ServerSoftware::Endstone => VersionAxis::Bedrock,
+            | ServerSoftware::Endstone
+            | ServerSoftware::Allay
+            | ServerSoftware::Lumi
+            | ServerSoftware::Betteraltay
+            | ServerSoftware::Altay => VersionAxis::Bedrock,
             _ => VersionAxis::Minecraft,
         }
     }
@@ -606,13 +631,18 @@ impl ServerSoftware {
             | ServerSoftware::Velocity
             | ServerSoftware::Bungeecord
             | ServerSoftware::VelocityCtd => ServerSoftwareKind::Proxy,
+            ServerSoftware::Geyser | ServerSoftware::Waterdogpe => ServerSoftwareKind::ProxyBedrock,
             ServerSoftware::LoohpLimbo | ServerSoftware::Nanolimbo => ServerSoftwareKind::Limbo,
             ServerSoftware::Bedrock
             | ServerSoftware::Powernukkitx
             | ServerSoftware::Pocketmine
             | ServerSoftware::Nukkit
             | ServerSoftware::Powernukkit
-            | ServerSoftware::Endstone => ServerSoftwareKind::ServerBedrock,
+            | ServerSoftware::Endstone
+            | ServerSoftware::Allay
+            | ServerSoftware::Lumi
+            | ServerSoftware::Betteraltay
+            | ServerSoftware::Altay => ServerSoftwareKind::ServerBedrock,
             _ => ServerSoftwareKind::Server,
         }
     }
@@ -621,7 +651,9 @@ impl ServerSoftware {
     pub const fn runtime(self) -> ServerSoftwareRuntime {
         match self {
             ServerSoftware::Bedrock => ServerSoftwareRuntime::Native,
-            ServerSoftware::Pocketmine => ServerSoftwareRuntime::Php,
+            ServerSoftware::Pocketmine | ServerSoftware::Betteraltay | ServerSoftware::Altay => {
+                ServerSoftwareRuntime::Php
+            }
             ServerSoftware::Endstone => ServerSoftwareRuntime::Python,
             _ => ServerSoftwareRuntime::Java,
         }
@@ -1346,6 +1378,120 @@ fn default_type_infos(env: &crate::env::Env) -> IndexMap<ServerSoftware, ServerT
                 deprecated: false,
                 experimental: false,
                 description: "Plugin API for the official Minecraft: Bedrock Edition server with support for Python and C++ plugins.".into(),
+                categories: vec![],
+                compatibility: vec![],
+                builds: 0,
+                versions: ServerTypeVersions {
+                    minecraft: 0,
+                    project: 0,
+                },
+            },
+        ),
+        (
+            ServerSoftware::Allay,
+            ServerTypeInfo {
+                name: "Allay".into(),
+                icon: compact_str::format_compact!("{}/icons/allay.png", env.s3_url),
+                color: "#5B8DEF".into(),
+                homepage: "https://docs.allaymc.org".into(),
+                deprecated: false,
+                experimental: false,
+                description: "A Minecraft: Bedrock Edition server written in Java with a plugin API. Each build supports several game versions and is listed under the newest one.".into(),
+                categories: vec![],
+                compatibility: vec![],
+                builds: 0,
+                versions: ServerTypeVersions {
+                    minecraft: 0,
+                    project: 0,
+                },
+            },
+        ),
+        (
+            ServerSoftware::Lumi,
+            ServerTypeInfo {
+                name: "Lumi".into(),
+                icon: compact_str::format_compact!("{}/icons/lumi.png", env.s3_url),
+                color: "#A070FF".into(),
+                homepage: "https://docs.lumi.su".into(),
+                deprecated: false,
+                experimental: false,
+                description: "Fork of Nukkit-MOT for Minecraft: Bedrock Edition with more vanilla features and support for many game versions.".into(),
+                categories: vec![],
+                compatibility: vec![],
+                builds: 0,
+                versions: ServerTypeVersions {
+                    minecraft: 0,
+                    project: 0,
+                },
+            },
+        ),
+        (
+            ServerSoftware::Betteraltay,
+            ServerTypeInfo {
+                name: "BetterAltay".into(),
+                icon: compact_str::format_compact!("{}/icons/betteraltay.png", env.s3_url),
+                color: "#C8924A".into(),
+                homepage: "https://github.com/BetterAltayBedrock/BetterAltay".into(),
+                deprecated: false,
+                experimental: false,
+                description: "Fork of PocketMine-MP 3 for current Minecraft: Bedrock Edition versions with more vanilla features.".into(),
+                categories: vec![],
+                compatibility: vec![],
+                builds: 0,
+                versions: ServerTypeVersions {
+                    minecraft: 0,
+                    project: 0,
+                },
+            },
+        ),
+        (
+            ServerSoftware::Altay,
+            ServerTypeInfo {
+                name: "Altay".into(),
+                icon: compact_str::format_compact!("{}/icons/altay.png", env.s3_url),
+                color: "#55555F".into(),
+                homepage: "https://github.com/altayofficial/Altay".into(),
+                deprecated: false,
+                experimental: false,
+                description: "Fork of PocketMine-MP 5 for Minecraft: Bedrock Edition.".into(),
+                categories: vec![],
+                compatibility: vec![],
+                builds: 0,
+                versions: ServerTypeVersions {
+                    minecraft: 0,
+                    project: 0,
+                },
+            },
+        ),
+        (
+            ServerSoftware::Geyser,
+            ServerTypeInfo {
+                name: "Geyser".into(),
+                icon: compact_str::format_compact!("{}/icons/geyser.png", env.s3_url),
+                color: "#2BA8E0".into(),
+                homepage: "https://geysermc.org".into(),
+                deprecated: false,
+                experimental: false,
+                description: "Standalone proxy that lets Minecraft: Bedrock Edition players join Java Edition servers.".into(),
+                categories: vec![],
+                compatibility: vec![],
+                builds: 0,
+                versions: ServerTypeVersions {
+                    minecraft: 0,
+                    project: 0,
+                },
+            },
+        ),
+        (
+            ServerSoftware::Waterdogpe,
+            ServerTypeInfo {
+                name: "WaterdogPE".into(),
+                icon: compact_str::format_compact!("{}/icons/waterdogpe.png", env.s3_url),
+                color: "#0A9BFF".into(),
+                homepage: "https://github.com/WaterdogPE/WaterdogPE".into(),
+                deprecated: false,
+                experimental: false,
+                description: "Proxy that connects multiple Minecraft: Bedrock Edition servers.".into(),
                 categories: vec![],
                 compatibility: vec![],
                 builds: 0,

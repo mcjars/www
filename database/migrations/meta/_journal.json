@@ -414,6 +414,13 @@
       "when": 1798726622299,
       "tag": "0058_public_sentinels",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1798820042678,
+      "tag": "0059_empty_guardian",
+      "breakpoints": true
     }
   ]
 }

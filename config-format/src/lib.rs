@@ -93,6 +93,40 @@ pub fn format(
                 {
                     *stats = mask();
                 }
+
+                if let Some(metrics_uuid) = parsed.get_mut("metrics-uuid")
+                    && metrics_uuid.is_string()
+                {
+                    *metrics_uuid = mask();
+                }
+
+                if let Some(uuid) = parsed.pointer_mut("/metrics/uuid")
+                    && uuid.is_string()
+                {
+                    *uuid = mask();
+                }
+            }
+            "server-settings.yml" => {
+                if let Some(server_uuid) = parsed.pointer_mut("/bstats-settings/server-uuid")
+                    && server_uuid.is_string()
+                {
+                    *server_uuid = mask();
+                }
+            }
+            "settings.yml" => {
+                if let Some(password) = parsed.pointer_mut("/network/rcon/password")
+                    && password
+                        .as_str()
+                        .is_none_or(|password| !password.is_empty())
+                {
+                    *password = mask();
+                }
+
+                if let Some(server_uuid) = parsed.pointer_mut("/bstats/server-uuid")
+                    && server_uuid.is_string()
+                {
+                    *server_uuid = mask();
+                }
             }
             "leaves.yml" => {
                 if let Some(server_id) = parsed.get_mut("server-id")

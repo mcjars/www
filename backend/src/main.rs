@@ -1,6 +1,6 @@
 use api::{
     models::{
-        r#type::{ServerSoftware, ServerType, V4_SOFTWARE, VersionAxis},
+        r#type::{ServerSoftware, ServerSoftwareKind, ServerType, V4_SOFTWARE, VersionAxis},
         version::Version,
     },
     response::{ApiResponse, ApiResponseResult},
@@ -558,7 +558,10 @@ async fn main() {
                     sitemap.push_str(&format!(
                         "<url><loc>https://mcjars.app/{type}/versions</loc><lastmod>{now}</lastmod></url>"
                     ));
-                    if software.version_axis() != VersionAxis::Bedrock {
+                    if !matches!(
+                        software.kind(),
+                        ServerSoftwareKind::ServerBedrock | ServerSoftwareKind::ProxyBedrock
+                    ) {
                         sitemap.push_str(&format!(
                             "<url><loc>https://mcjars.app/{type}/statistics</loc><lastmod>{now}</lastmod></url>"
                         ));

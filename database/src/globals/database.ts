@@ -264,6 +264,14 @@ type Config = typeof configs[string]
 			type: 'POWERNUKKITX',
 			format: 'YAML',
 			aliases: ['pnx.yml']
+		}, 'server.properties': {
+			type: 'POWERNUKKITX',
+			format: 'PROPERTIES',
+			aliases: ['server.properties']
+		}, 'nukkit.yml': {
+			type: 'POWERNUKKITX',
+			format: 'YAML',
+			aliases: ['nukkit.yml']
 		}
 	},
 	POCKETMINE: {
@@ -304,6 +312,64 @@ type Config = typeof configs[string]
 			type: 'ENDSTONE',
 			format: 'TOML',
 			aliases: ['endstone.toml']
+		}
+	},
+	ALLAY: {
+		'server-settings.yml': {
+			type: 'ALLAY',
+			format: 'YAML',
+			aliases: ['server-settings.yml']
+		}
+	},
+	LUMI: {
+		'settings.yml': {
+			type: 'LUMI',
+			format: 'YAML',
+			aliases: ['settings.yml']
+		}
+	},
+	BETTERALTAY: {
+		'server.properties': {
+			type: 'BETTERALTAY',
+			format: 'PROPERTIES',
+			aliases: ['server.properties']
+		}, 'pocketmine.yml': {
+			type: 'BETTERALTAY',
+			format: 'YAML',
+			aliases: ['pocketmine.yml']
+		}, 'altay.yml': {
+			type: 'BETTERALTAY',
+			format: 'YAML',
+			aliases: ['altay.yml']
+		}, 'betteraltay.yml': {
+			type: 'BETTERALTAY',
+			format: 'YAML',
+			aliases: ['betteraltay.yml']
+		}
+	},
+	ALTAY: {
+		'server.properties': {
+			type: 'ALTAY',
+			format: 'PROPERTIES',
+			aliases: ['server.properties']
+		}, 'pocketmine.yml': {
+			type: 'ALTAY',
+			format: 'YAML',
+			aliases: ['pocketmine.yml']
+		}
+	},
+	GEYSER: {
+		'config.yml': {
+			type: 'GEYSER',
+			format: 'YAML',
+			aliases: ['config.yml']
+		}
+	},
+	WATERDOGPE: {
+		'config.yml': {
+			type: 'WATERDOGPE',
+			format: 'YAML',
+			aliases: ['config.yml']
 		}
 	}
 }

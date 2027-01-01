@@ -26,7 +26,7 @@ export default function PageTypeStatistics() {
 
   if (isPending) return null;
 
-  if (typeData?.kind === 'server_bedrock') {
+  if (typeData?.kind.endsWith('_bedrock')) {
     return (
       <Card className={'p-6 text-sm text-muted-foreground'}>There are no statistics for {typeData.name} yet.</Card>
     );

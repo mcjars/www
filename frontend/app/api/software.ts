@@ -9,7 +9,7 @@ export type Software = {
   homepage: string;
   deprecated: boolean;
   experimental: boolean;
-  kind: 'server' | 'server_bedrock' | 'proxy' | 'limbo';
+  kind: 'server' | 'server_bedrock' | 'proxy' | 'proxy_bedrock' | 'limbo';
   runtime: 'java' | 'native' | 'python' | 'php';
   description: string;
   builds: number;

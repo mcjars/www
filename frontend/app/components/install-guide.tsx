@@ -266,7 +266,7 @@ export default function InstallGuide({ build, kind }: { build: Build; kind: Soft
   const startCommand = getStartCommand(artifact, { memory, nogui: kind === 'server' });
   const hasMemory = runtime.type === 'java' && !artifact.launch;
 
-  const methods = METHODS.filter(({ value }) => value !== 'mcvcli' || kind !== 'server_bedrock');
+  const methods = METHODS.filter(({ value }) => value !== 'mcvcli' || !kind.endsWith('_bedrock'));
   const method = methods.find(({ value }) => value === selectedMethod)?.value ?? 'files';
   const isWindows = artifact.platform ? artifact.platform.os === 'windows' : shell === 'powershell';
   const startScript = isWindows ? 'start.bat' : 'start.sh';

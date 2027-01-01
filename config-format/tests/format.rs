@@ -107,6 +107,65 @@ fn config_yml_masks_stats_only_when_string() {
 }
 
 #[test]
+fn bedrock_configs_mask_generated_server_ids() {
+    let id = "0b7e1c52-6a0e-4c8e-9a58-3f1d2c4b5a69";
+    let cases = [
+        ("config.yml", "metrics-uuid: ID\n"),
+        ("config.yml", "metrics:\n  enabled: true\n  uuid: ID\n"),
+        (
+            "server-settings.yml",
+            "bstats-settings:\n  enable: true\n  server-uuid: ID\n",
+        ),
+        (
+            "settings.yml",
+            "bstats:\n  enabled: true\n  server-uuid: ID\n",
+        ),
+    ];
+
+    for (file, doc) in cases {
+        let content = doc.replace("ID", id);
+        assert_eq!(text(file, &content), doc.replace("ID", "xxx"), "{file}");
+        assert_eq!(text("other.yml", &content), content, "{file}");
+    }
+}
+
+#[test]
+fn settings_yml_masks_rcon_password_of_any_type_only_when_set() {
+    let doc = |password: &str| {
+        format!("network:\n  rcon:\n    enabled: true\n    password: {password}\n")
+    };
+
+    for password in ["hunter2", "123456", "\"123456\"", "12.5", "true"] {
+        assert_eq!(
+            text("settings.yml", &doc(password)),
+            doc("xxx"),
+            "{password}"
+        );
+    }
+    assert_eq!(
+        parse("settings.yml", &text("settings.yml", &doc("\"\""))).unwrap(),
+        Some(json!({"network": {"rcon": {"enabled": true, "password": ""}}}))
+    );
+}
+
+#[test]
+fn bedrock_configs_without_masked_keys_are_unchanged() {
+    let cases = [
+        ("config.yml", "metrics: true\n"),
+        ("config.yml", "metrics:\n  enabled: true\n"),
+        ("server-settings.yml", "bstats-settings: true\n"),
+        ("server-settings.yml", "bstats-settings:\n  enable: true\n"),
+        ("settings.yml", "bstats: true\nnetwork: true\n"),
+        ("settings.yml", "network:\n  rcon: true\n"),
+        ("settings.yml", "network:\n  rcon:\n    enabled: true\n"),
+    ];
+
+    for (file, doc) in cases {
+        assert_eq!(text(file, doc), doc, "{file}");
+    }
+}
+
+#[test]
 fn yaml_version_key_precedence() {
     assert_eq!(
         version("a.yml", "version: 2\nconfig-version: 5\n_version: 1\n"),

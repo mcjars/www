@@ -53,7 +53,8 @@ import { useToast } from '~/hooks/use-toast.ts';
 const SOFTWARE_KINDS: [Software['kind'], string][] = [
   ['server', 'Java Servers'],
   ['server_bedrock', 'Bedrock Servers'],
-  ['proxy', 'Proxies'],
+  ['proxy', 'Java Proxies'],
+  ['proxy_bedrock', 'Bedrock Proxies'],
   ['limbo', 'Limbos'],
 ];
 
@@ -271,7 +272,7 @@ export function AppSidebar() {
                                   <SidebarMenuSubButton asChild isActive={location.pathname === `${type.path}/config`}>
                                     <AutoCloseLink to={`${type.path}/config`}>Configs</AutoCloseLink>
                                   </SidebarMenuSubButton>
-                                  {type.kind !== 'server_bedrock' && (
+                                  {!type.kind.endsWith('_bedrock') && (
                                     <SidebarMenuSubButton
                                       asChild
                                       isActive={location.pathname === `${type.path}/statistics`}
