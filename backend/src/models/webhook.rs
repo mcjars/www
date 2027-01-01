@@ -1,9 +1,54 @@
-use super::{BaseModel, r#type::ServerType};
+use super::{BaseModel, r#type::ServerSoftware};
 use crate::prelude::IteratorExtension;
+use garde::Validate;
 use serde::{Deserialize, Serialize};
-use sqlx::{Row, postgres::PgRow};
+use sqlx::{Row, postgres::PgRow, prelude::Type};
 use std::collections::BTreeMap;
 use utoipa::ToSchema;
+
+#[derive(ToSchema, Serialize, Deserialize, Type, PartialEq, Eq, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+#[schema(rename_all = "lowercase")]
+#[sqlx(type_name = "webhook_types_mode", rename_all = "UPPERCASE")]
+pub enum WebhookTypesMode {
+    Allowlist,
+    Denylist,
+}
+
+#[derive(ToSchema, Validate, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[schema(rename_all = "camelCase")]
+pub struct WebhookOptions {
+    #[garde(length(chars, min = 1, max = 255))]
+    #[schema(min_length = 1, max_length = 255)]
+    pub label: Option<compact_str::CompactString>,
+    #[garde(
+        length(max = 255),
+        pattern(
+            r"^https://(?:ptb\.|canary\.)?discord\.com/api(?:/v[0-9]{1,2})?/webhooks/[0-9]{17,19}/[A-Za-z0-9_-]{68}$"
+        )
+    )]
+    #[schema(max_length = 255)]
+    pub url: compact_str::CompactString,
+    #[garde(custom(not_empty_allowlist(self.types_mode)))]
+    pub types: Vec<ServerSoftware>,
+    #[garde(skip)]
+    pub types_mode: WebhookTypesMode,
+    #[garde(skip)]
+    pub enabled: bool,
+}
+
+fn not_empty_allowlist(
+    types_mode: WebhookTypesMode,
+) -> impl FnOnce(&Vec<ServerSoftware>, &()) -> garde::Result {
+    move |types, _| {
+        if types_mode == WebhookTypesMode::Allowlist && types.is_empty() {
+            return Err(garde::Error::new("an allowlist needs at least one type"));
+        }
+
+        Ok(())
+    }
+}
 
 #[derive(ToSchema, Serialize, Deserialize, Clone)]
 pub struct WebhookOrganization {
@@ -19,7 +64,10 @@ pub struct Webhook {
 
     pub label: Option<compact_str::CompactString>,
     pub url: compact_str::CompactString,
-    pub types: Vec<ServerType>,
+    #[serde(serialize_with = "crate::serialize::type_names")]
+    #[schema(value_type = Vec<String>)]
+    pub types: Vec<ServerSoftware>,
+    pub types_mode: WebhookTypesMode,
     pub enabled: bool,
 
     pub successful: i32,
@@ -53,6 +101,10 @@ impl BaseModel for Webhook {
             (
                 compact_str::format_compact!("{table}.types"),
                 compact_str::format_compact!("{}types", prefix.unwrap_or_default()),
+            ),
+            (
+                compact_str::format_compact!("{table}.types_mode"),
+                compact_str::format_compact!("{}types_mode", prefix.unwrap_or_default()),
             ),
             (
                 compact_str::format_compact!("{table}.enabled"),
@@ -103,6 +155,7 @@ impl BaseModel for Webhook {
             types: serde_json::from_value(
                 row.try_get(compact_str::format_compact!("{prefix}types").as_str())?,
             )?,
+            types_mode: row.try_get(compact_str::format_compact!("{prefix}types_mode").as_str())?,
             enabled: row.try_get(compact_str::format_compact!("{prefix}enabled").as_str())?,
 
             successful: row.try_get(compact_str::format_compact!("{prefix}successful").as_str())?,
@@ -116,27 +169,36 @@ impl Webhook {
     pub async fn new(
         database: &crate::database::Database,
         organization_id: Option<i32>,
-        label: Option<&str>,
-        url: &str,
-        types: &[ServerType],
-        enabled: bool,
+        options: &WebhookOptions,
     ) -> Result<i32, anyhow::Error> {
         let row = sqlx::query(
             r#"
-            INSERT INTO webhooks (organization_id, label, url, types, enabled)
-            VALUES ($1, $2, $3, $4, $5)
+            INSERT INTO webhooks (organization_id, label, url, types, types_mode, enabled)
+            VALUES ($1, $2, $3, $4, $5, $6)
             RETURNING webhooks.id
             "#,
         )
         .bind(organization_id)
-        .bind(label)
-        .bind(url)
-        .bind(serde_json::to_value(types)?)
-        .bind(enabled)
+        .bind(&options.label)
+        .bind(&options.url)
+        .bind(crate::serialize::type_names(
+            &options.types,
+            serde_json::value::Serializer,
+        )?)
+        .bind(options.types_mode)
+        .bind(options.enabled)
         .fetch_one(database.write())
         .await?;
 
         Ok(row.try_get(0)?)
+    }
+
+    pub fn update(&mut self, options: WebhookOptions) {
+        self.label = options.label;
+        self.url = options.url;
+        self.types = options.types;
+        self.types_mode = options.types_mode;
+        self.enabled = options.enabled;
     }
 
     pub async fn save(
@@ -152,9 +214,10 @@ impl Webhook {
                 label = $3,
                 url = $4,
                 types = $5,
-                enabled = $6,
-                successful = CASE WHEN $7 THEN 0 ELSE webhooks.successful END,
-                failed = CASE WHEN $7 THEN 0 ELSE webhooks.failed END
+                types_mode = $6,
+                enabled = $7,
+                successful = CASE WHEN $8 THEN 0 ELSE webhooks.successful END,
+                failed = CASE WHEN $8 THEN 0 ELSE webhooks.failed END
             WHERE webhooks.id = $1
             "#,
         )
@@ -166,7 +229,11 @@ impl Webhook {
         )
         .bind(&self.label)
         .bind(&self.url)
-        .bind(serde_json::to_value(&self.types)?)
+        .bind(crate::serialize::type_names(
+            &self.types,
+            serde_json::value::Serializer,
+        )?)
+        .bind(self.types_mode)
         .bind(self.enabled)
         .bind(reset_counters)
         .execute(database.write())
@@ -215,6 +282,46 @@ impl Webhook {
         })
     }
 
+    pub async fn count_by_organization(
+        database: &crate::database::Database,
+        organization_id: i32,
+    ) -> Result<i64, anyhow::Error> {
+        let row = sqlx::query(
+            r#"
+            SELECT COUNT(*)
+            FROM webhooks
+            WHERE webhooks.organization_id = $1
+            "#,
+        )
+        .bind(organization_id)
+        .fetch_one(database.write())
+        .await?;
+
+        Ok(row.try_get(0)?)
+    }
+
+    pub async fn all_by_organization(
+        database: &crate::database::Database,
+        organization_id: i32,
+    ) -> Result<Vec<Self>, anyhow::Error> {
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            r#"
+            SELECT {}
+            FROM webhooks
+            LEFT JOIN organizations ON webhooks.organization_id = organizations.id
+            WHERE webhooks.organization_id = $1
+            ORDER BY webhooks.id DESC
+            "#,
+            Self::columns_sql(None, None)
+        )))
+        .bind(organization_id)
+        .fetch_all(database.read())
+        .await?
+        .into_iter()
+        .map(|row| Self::map(None, &row))
+        .try_collect_vec()
+    }
+
     pub async fn by_id(
         database: &crate::database::Database,
         id: i32,
@@ -237,6 +344,19 @@ impl Webhook {
         .await?;
 
         data.map(|row| Self::map(None, &row)).transpose()
+    }
+
+    pub async fn by_id_and_organization(
+        database: &crate::database::Database,
+        id: i32,
+        organization_id: i32,
+    ) -> Result<Option<Self>, anyhow::Error> {
+        Ok(Self::by_id(database, id).await?.filter(|webhook| {
+            webhook
+                .organization
+                .as_ref()
+                .is_some_and(|organization| organization.id == organization_id)
+        }))
     }
 
     pub async fn delete(

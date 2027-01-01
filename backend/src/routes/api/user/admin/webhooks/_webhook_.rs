@@ -62,7 +62,7 @@ mod patch {
         #[garde(dive)]
         #[serde(flatten)]
         #[schema(inline)]
-        webhook: super::super::Payload,
+        payload: super::super::Payload,
         #[garde(skip)]
         #[serde(default)]
         reset_counters: bool,
@@ -105,7 +105,7 @@ mod patch {
                 .ok();
         };
 
-        webhook.organization = match data.webhook.organization {
+        webhook.organization = match data.payload.organization {
             Some(organization) => {
                 match Organization::by_id(&state.database, &state.cache, organization).await? {
                     Some(organization) => Some(WebhookOrganization {
@@ -123,10 +123,7 @@ mod patch {
             None => None,
         };
 
-        webhook.label = data.webhook.label;
-        webhook.url = data.webhook.url;
-        webhook.types = data.webhook.types;
-        webhook.enabled = data.webhook.enabled;
+        webhook.update(data.payload.webhook);
         if data.reset_counters {
             webhook.successful = 0;
             webhook.failed = 0;

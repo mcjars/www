@@ -24,7 +24,7 @@ import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, XAxis, YAxis } from 
 import { useDebounceValue } from 'usehooks-ts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Paginated } from '~/api/index.ts';
-import apiGetTypes from '~/api/types.ts';
+import apiGetSoftware from '~/api/software.ts';
 import apiGetUserAdminBandwidth from '~/api/user/admin/bandwidth.ts';
 import apiGetUserAdminFiles from '~/api/user/admin/files.ts';
 import apiGetUserAdminNodes from '~/api/user/admin/nodes.ts';
@@ -299,19 +299,13 @@ export default function PageAdmin() {
     staleTime: 10_000,
   });
 
-  const { data: rawTypes } = useQuery({
-    queryKey: ['types'],
-    queryFn: () => apiGetTypes(),
-    enabled: isAdmin && (section === 'organizations' || section === 'webhooks'),
+  const { data: software } = useQuery({
+    queryKey: ['software'],
+    queryFn: () => apiGetSoftware(),
+    enabled: isAdmin && section === 'webhooks',
   });
 
-  const organizationTypes = useMemo(
-    () =>
-      Object.values(rawTypes ?? {})
-        .flat()
-        .map((type) => type.identifier),
-    [rawTypes],
-  );
+  const webhookTypes = useMemo(() => (software ?? []).map(({ id }) => id.toUpperCase()), [software]);
 
   useEffect(() => {
     const total = section === 'webhooks' ? webhooks?.total : organizations?.total;
@@ -1024,7 +1018,7 @@ export default function PageAdmin() {
           <WebhookDialog
             open={creatingWebhook}
             onOpenChange={setCreatingWebhook}
-            types={organizationTypes}
+            types={webhookTypes}
             onSaved={refetchWebhooks}
           />
 
@@ -1061,7 +1055,7 @@ export default function PageAdmin() {
                 <WebhookRow
                   key={webhook.id}
                   webhook={webhook}
-                  types={organizationTypes}
+                  types={webhookTypes}
                   updateWebhook={updateWebhook}
                   mutate={refetchWebhooks}
                 />

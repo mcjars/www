@@ -1,5 +1,5 @@
 use super::State;
-use crate::models::r#type::ServerType;
+use crate::models::webhook::WebhookOptions;
 use garde::Validate;
 use serde::Deserialize;
 use utoipa::ToSchema;
@@ -14,22 +14,10 @@ pub struct Payload {
     #[garde(range(min = 1))]
     pub organization: Option<i32>,
 
-    #[garde(length(chars, min = 1, max = 255))]
-    #[schema(min_length = 1, max_length = 255)]
-    pub label: Option<compact_str::CompactString>,
-    #[garde(
-        length(max = 255),
-        pattern(
-            r"^https://(?:ptb\.|canary\.)?discord\.com/api(?:/v[0-9]{1,2})?/webhooks/[0-9]{17,19}/[A-Za-z0-9_-]{68}$"
-        )
-    )]
-    #[schema(max_length = 255)]
-    pub url: compact_str::CompactString,
-    #[garde(length(min = 1))]
-    #[schema(min_items = 1)]
-    pub types: Vec<ServerType>,
-    #[garde(skip)]
-    pub enabled: bool,
+    #[garde(dive)]
+    #[serde(flatten)]
+    #[schema(inline)]
+    pub webhook: WebhookOptions,
 }
 
 mod get {
@@ -143,15 +131,7 @@ mod post {
                 .ok();
         }
 
-        let id = Webhook::new(
-            &state.database,
-            data.organization,
-            data.label.as_deref(),
-            &data.url,
-            &data.types,
-            data.enabled,
-        )
-        .await?;
+        let id = Webhook::new(&state.database, data.organization, &data.webhook).await?;
 
         state.cache.invalidate("webhooks").await?;
 

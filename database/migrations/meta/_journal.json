@@ -421,6 +421,13 @@
       "when": 1798820042678,
       "tag": "0059_empty_guardian",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1798838442174,
+      "tag": "0060_rich_malcolm_colcord",
+      "breakpoints": true
     }
   ]
 }

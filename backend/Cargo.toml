@@ -1,6 +1,6 @@
 [package]
 name = "api"
-version = "3.19.1"
+version = "3.20.0"
 edition = "2024"
 
 [dependencies]

@@ -3,6 +3,9 @@ import { useState } from 'react';
 import apiDeleteUserAdminWebhook from '~/api/user/admin/webhook/delete.ts';
 import apiPatchUserAdminWebhook from '~/api/user/admin/webhook/patch.ts';
 import { Webhook } from '~/api/user/admin/webhooks.ts';
+import apiDeleteUserOrganizationWebhook from '~/api/user/organization/webhooks/deleteWebhook.ts';
+import apiPatchUserOrganizationWebhook from '~/api/user/organization/webhooks/patchWebhook.ts';
+import { Organization } from '~/api/user/organizations.ts';
 import { Badge } from '~/components/ui/badge.tsx';
 import { Button } from '~/components/ui/button.tsx';
 import { Card } from '~/components/ui/card.tsx';
@@ -16,15 +19,18 @@ const maskUrl = (url: string) => url.replace(/\/[A-Za-z0-9_-]{68}$/, '/•••
 type WebhookRowProps = {
   webhook: Webhook;
   types: string[];
+  owner?: Organization;
   updateWebhook: (webhook: Webhook) => void;
   mutate: () => void;
 };
 
-export default function WebhookRow({ webhook, types, updateWebhook, mutate }: WebhookRowProps) {
+export default function WebhookRow({ webhook, types, owner, updateWebhook, mutate }: WebhookRowProps) {
   const [view, setView] = useState<'edit' | 'delete'>();
   const [loading, setLoading] = useState(false);
 
   const { toast, toastError } = useToast();
+
+  const readOnly = owner !== undefined && !owner.verified;
 
   return (
     <>
@@ -33,6 +39,7 @@ export default function WebhookRow({ webhook, types, updateWebhook, mutate }: We
         onOpenChange={(open) => !open && setView(undefined)}
         webhook={webhook}
         types={types}
+        owner={owner}
         onSaved={(saved) => saved && updateWebhook(saved)}
       />
 
@@ -52,7 +59,7 @@ export default function WebhookRow({ webhook, types, updateWebhook, mutate }: We
             onClick={() => {
               setLoading(true);
 
-              apiDeleteUserAdminWebhook(webhook.id)
+              (owner ? apiDeleteUserOrganizationWebhook(owner.id, webhook.id) : apiDeleteUserAdminWebhook(webhook.id))
                 .then(() => {
                   toast({
                     title: 'Webhook Deleted',
@@ -82,7 +89,7 @@ export default function WebhookRow({ webhook, types, updateWebhook, mutate }: We
             <div className={'flex flex-row items-center gap-2 min-w-0'}>
               <WebhookIcon className={'w-4 h-4 text-muted-foreground shrink-0'} />
               <span className={'text-sm font-semibold truncate'}>{webhook.label ?? `#${webhook.id}`}</span>
-              {webhook.organization && (
+              {!owner && webhook.organization && (
                 <Badge variant={'secondary'} className={'flex flex-row items-center gap-1'}>
                   <BuildingIcon size={12} />
                   {webhook.organization.name}
@@ -110,13 +117,18 @@ export default function WebhookRow({ webhook, types, updateWebhook, mutate }: We
             </div>
 
             <Switch
-              disabled={loading}
+              disabled={loading || readOnly}
               checked={webhook.enabled}
               title={webhook.enabled ? 'Disable' : 'Enable'}
               onCheckedChange={(enabled) => {
                 setLoading(true);
 
-                apiPatchUserAdminWebhook(webhook.id, { ...webhookData(webhook), enabled })
+                const data = { ...webhookData(webhook), enabled };
+
+                (owner
+                  ? apiPatchUserOrganizationWebhook(owner.id, webhook.id, data)
+                  : apiPatchUserAdminWebhook(webhook.id, data)
+                )
                   .then(updateWebhook)
                   .catch((error) => {
                     toastError({
@@ -128,7 +140,7 @@ export default function WebhookRow({ webhook, types, updateWebhook, mutate }: We
               }}
             />
 
-            <Button variant={'outline'} size={'sm'} disabled={loading} onClick={() => setView('edit')}>
+            <Button variant={'outline'} size={'sm'} disabled={loading || readOnly} onClick={() => setView('edit')}>
               <PencilIcon size={16} />
             </Button>
             <Button variant={'destructive'} size={'sm'} disabled={loading} onClick={() => setView('delete')}>
@@ -137,7 +149,12 @@ export default function WebhookRow({ webhook, types, updateWebhook, mutate }: We
           </div>
         </div>
 
-        <div className={'flex flex-row flex-wrap gap-1 mt-2'}>
+        <div className={'flex flex-row flex-wrap items-center gap-1 mt-2'}>
+          {webhook.types_mode === 'denylist' && (
+            <span className={'text-xs text-muted-foreground'}>
+              {webhook.types.length ? 'All types except' : 'All types'}
+            </span>
+          )}
           {webhook.types.map((type) => (
             <Badge key={type} variant={'secondary'} className={'text-xs font-mono'}>
               {type}

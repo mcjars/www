@@ -1,12 +1,17 @@
+import clsx from 'clsx';
 import { useEffect, useState } from 'react';
 import apiCreateUserAdminWebhook, { WebhookData } from '~/api/user/admin/webhook/create.ts';
 import apiPatchUserAdminWebhook from '~/api/user/admin/webhook/patch.ts';
 import { Webhook } from '~/api/user/admin/webhooks.ts';
+import apiAddUserOrganizationWebhook from '~/api/user/organization/webhooks/addWebhook.ts';
+import apiPatchUserOrganizationWebhook from '~/api/user/organization/webhooks/patchWebhook.ts';
+import { Organization } from '~/api/user/organizations.ts';
 import OrganizationTypesInput from '~/components/organization-types-input.tsx';
 import { Button } from '~/components/ui/button.tsx';
 import { Dialog, DialogContent, DialogTitle } from '~/components/ui/dialog.tsx';
 import { Input } from '~/components/ui/input.tsx';
 import { Label } from '~/components/ui/label.tsx';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select.tsx';
 import { Switch } from '~/components/ui/switch.tsx';
 import { useToast } from '~/hooks/use-toast.ts';
 
@@ -18,6 +23,7 @@ export const webhookData = (webhook: Webhook): WebhookData => ({
   label: webhook.label,
   url: webhook.url,
   types: webhook.types,
+  typesMode: webhook.types_mode,
   enabled: webhook.enabled,
 });
 
@@ -26,16 +32,18 @@ type WebhookDialogProps = {
   onOpenChange: (open: boolean) => void;
   webhook?: Webhook;
   types: string[];
+  owner?: Organization;
   onSaved: (webhook?: Webhook) => void;
 };
 
-export default function WebhookDialog({ open, onOpenChange, webhook, types, onSaved }: WebhookDialogProps) {
+export default function WebhookDialog({ open, onOpenChange, webhook, types, owner, onSaved }: WebhookDialogProps) {
   const [loading, setLoading] = useState(false);
   const [organization, setOrganization] = useState('');
   const [data, setData] = useState<Omit<WebhookData, 'organization'>>({
     label: null,
     url: '',
-    types,
+    types: [],
+    typesMode: 'denylist',
     enabled: true,
   });
   const [resetCounters, setResetCounters] = useState(false);
@@ -46,9 +54,9 @@ export default function WebhookDialog({ open, onOpenChange, webhook, types, onSa
     if (!open) return;
 
     setOrganization(webhook?.organization ? String(webhook.organization.id) : '');
-    setData(webhook ? webhookData(webhook) : { label: null, url: '', types, enabled: true });
+    setData(webhook ? webhookData(webhook) : { label: null, url: '', types: [], typesMode: 'denylist', enabled: true });
     setResetCounters(false);
-  }, [open, webhook, types]);
+  }, [open, webhook]);
 
   const urlValid = WEBHOOK_URL_PATTERN.test(data.url);
   const organizationValid = organization === '' || /^[1-9][0-9]*$/.test(organization);
@@ -71,9 +79,14 @@ export default function WebhookDialog({ open, onOpenChange, webhook, types, onSa
               organization: organization === '' ? null : Number(organization),
             };
 
-            const request = webhook
-              ? apiPatchUserAdminWebhook(webhook.id, { ...payload, resetCounters })
-              : apiCreateUserAdminWebhook(payload).then(() => undefined);
+            const update = (id: number) =>
+              owner
+                ? apiPatchUserOrganizationWebhook(owner.id, id, { ...payload, resetCounters })
+                : apiPatchUserAdminWebhook(id, { ...payload, resetCounters });
+            const create = () =>
+              owner ? apiAddUserOrganizationWebhook(owner.id, payload) : apiCreateUserAdminWebhook(payload);
+
+            const request = webhook ? update(webhook.id) : create().then(() => undefined);
 
             request
               .then((saved) => {
@@ -94,7 +107,7 @@ export default function WebhookDialog({ open, onOpenChange, webhook, types, onSa
               .finally(() => setLoading(false));
           }}
         >
-          <span className={'flex flex-col'}>
+          <span className={clsx('flex flex-col', owner && 'col-span-full')}>
             <Label htmlFor={'webhook.label'}>Label</Label>
             <Input
               id={'webhook.label'}
@@ -107,19 +120,21 @@ export default function WebhookDialog({ open, onOpenChange, webhook, types, onSa
               onChange={(e) => setData({ ...data, label: e.target.value })}
             />
           </span>
-          <span className={'flex flex-col'}>
-            <Label htmlFor={'webhook.organization'}>Organization ID</Label>
-            <Input
-              id={'webhook.organization'}
-              disabled={loading}
-              className={'mt-2'}
-              placeholder={'Organization ID (optional)'}
-              inputMode={'numeric'}
-              value={organization}
-              autoComplete={'off'}
-              onChange={(e) => setOrganization(e.target.value.trim())}
-            />
-          </span>
+          {!owner && (
+            <span className={'flex flex-col'}>
+              <Label htmlFor={'webhook.organization'}>Organization ID</Label>
+              <Input
+                id={'webhook.organization'}
+                disabled={loading}
+                className={'mt-2'}
+                placeholder={'Organization ID (optional)'}
+                inputMode={'numeric'}
+                value={organization}
+                autoComplete={'off'}
+                onChange={(e) => setOrganization(e.target.value.trim())}
+              />
+            </span>
+          )}
           <span className={'flex flex-col col-span-full'}>
             <Label htmlFor={'webhook.url'}>Discord Webhook URL</Label>
             <Input
@@ -137,7 +152,20 @@ export default function WebhookDialog({ open, onOpenChange, webhook, types, onSa
             )}
           </span>
           <span className={'flex flex-col col-span-full'}>
-            <Label>Types</Label>
+            <Label htmlFor={'webhook.typesMode'}>Types</Label>
+            <Select
+              disabled={loading}
+              value={data.typesMode}
+              onValueChange={(typesMode) => setData({ ...data, typesMode: typesMode as Webhook['types_mode'] })}
+            >
+              <SelectTrigger id={'webhook.typesMode'} className={'mt-2'}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={'denylist'}>All types except the selected ones</SelectItem>
+                <SelectItem value={'allowlist'}>Only the selected types</SelectItem>
+              </SelectContent>
+            </Select>
             <OrganizationTypesInput
               value={data.types}
               onChange={(types) => setData({ ...data, types })}
@@ -173,7 +201,9 @@ export default function WebhookDialog({ open, onOpenChange, webhook, types, onSa
           <Button
             type={'submit'}
             className={'col-span-full mt-2'}
-            disabled={loading || !urlValid || !organizationValid || !data.types.length}
+            disabled={
+              loading || !urlValid || !organizationValid || (data.typesMode === 'allowlist' && !data.types.length)
+            }
           >
             {webhook ? 'Save' : 'Create'}
           </Button>

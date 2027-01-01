@@ -17,6 +17,7 @@ mod stats;
 mod subusers;
 mod update_build_data;
 mod usage;
+mod webhooks;
 
 pub type GetOrganization = axum::extract::Extension<Organization>;
 
@@ -116,7 +117,7 @@ mod patch {
     use crate::{
         models::{
             organization::{Organization, OrganizationSubuser},
-            r#type::ServerType,
+            r#type::ServerSoftware,
             user::User,
         },
         response::{ApiResponse, ApiResponseResult},
@@ -132,7 +133,7 @@ mod patch {
         pub owner: Option<String>,
         pub public: Option<bool>,
         pub verified: Option<bool>,
-        pub types: Option<Vec<ServerType>>,
+        pub types: Option<Vec<ServerSoftware>>,
     }
 
     #[derive(ToSchema, Serialize)]
@@ -217,9 +218,9 @@ mod patch {
 mod delete {
     use super::GetOrganization;
     use crate::{
-        models::organization::Organization,
+        models::{organization::Organization, webhook::Webhook},
         response::{ApiResponse, ApiResponseResult},
-        routes::{GetState, api::user::GetUser},
+        routes::{ApiError, GetState, api::user::GetUser},
     };
     use axum::http::StatusCode;
     use serde::Serialize;
@@ -232,6 +233,7 @@ mod delete {
 
     #[utoipa::path(delete, path = "/", responses(
         (status = OK, body = inline(Response)),
+        (status = CONFLICT, body = inline(ApiError)),
     ), params(
         (
             "organization" = i32,
@@ -247,6 +249,12 @@ mod delete {
         if user.id != organization.owner.id && !user.admin {
             return ApiResponse::error("unauthorized")
                 .with_status(StatusCode::UNAUTHORIZED)
+                .ok();
+        }
+
+        if Webhook::count_by_organization(&state.database, organization.id).await? > 0 {
+            return ApiResponse::error("organization has webhooks, cannot delete")
+                .with_status(StatusCode::CONFLICT)
                 .ok();
         }
 
@@ -279,6 +287,7 @@ pub fn router(state: &State) -> OpenApiRouter<State> {
         .nest("/api-keys", api_keys::router(state))
         .nest("/update-build-data", update_build_data::router(state))
         .nest("/subusers", subusers::router(state))
+        .nest("/webhooks", webhooks::router(state))
         .route_layer(axum::middleware::from_fn_with_state(state.clone(), auth))
         .with_state(state.clone())
 }

@@ -21,7 +21,6 @@ mod get {
         (status = OK, body = inline(Response)),
     ))]
     pub async fn route(state: GetState, organization: GetOrganization) -> ApiResponseResult {
-        let organization = organization.as_ref().unwrap();
         let data = ServerType::all(&state.database, &state.cache, &state.env).await?;
 
         ApiResponse::new_serialized(Response {
@@ -29,7 +28,7 @@ mod get {
             types: if organization.types.is_empty() {
                 data.iter().map(|(k, v)| (*k, v)).collect()
             } else {
-                ServerType::extract(&data, &organization.types)
+                ServerType::extract(&data, &organization.v3_types())
             },
         })
         .ok()
@@ -38,7 +37,7 @@ mod get {
 
 mod patch {
     use crate::{
-        models::r#type::ServerType,
+        models::r#type::{ServerSoftware, ServerType},
         response::{ApiResponse, ApiResponseResult},
         routes::{GetState, api::organization::GetOrganization},
     };
@@ -64,9 +63,7 @@ mod patch {
         mut organization: GetOrganization,
         crate::Payload(data): crate::Payload<Payload>,
     ) -> ApiResponseResult {
-        let organization = organization.as_mut().unwrap();
-
-        organization.types = data.types;
+        organization.types = data.types.into_iter().map(ServerSoftware::from).collect();
         organization.save(&state.database).await?;
 
         let keys: Vec<String> = state

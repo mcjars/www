@@ -8,6 +8,7 @@ import {
   SettingsIcon,
   ShieldIcon,
   UsersIcon,
+  WebhookIcon,
 } from 'lucide-react';
 import { useCallback, useRef } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
@@ -19,6 +20,7 @@ import ApiKeysSection from '~/components/organization/api-keys-section.tsx';
 import MembersSection from '~/components/organization/members-section.tsx';
 import SettingsSection from '~/components/organization/settings-section.tsx';
 import UsageSection from '~/components/organization/usage-section.tsx';
+import WebhooksSection from '~/components/organization/webhooks-section.tsx';
 import UserTooltip from '~/components/user-tooltip.tsx';
 import { Badge } from '~/components/ui/badge.tsx';
 import { Button } from '~/components/ui/button.tsx';
@@ -32,6 +34,7 @@ const SECTIONS = [
   { id: 'usage', label: 'Usage', icon: ActivityIcon },
   { id: 'members', label: 'Members', icon: UsersIcon },
   { id: 'api-keys', label: 'API Keys', icon: CodeIcon },
+  { id: 'webhooks', label: 'Webhooks', icon: WebhookIcon },
   { id: 'settings', label: 'Settings', icon: SettingsIcon },
 ] as const;
 
@@ -231,6 +234,7 @@ export default function PageOrganization() {
       )}
       {section.id === 'members' && <MembersSection organization={organization} asAdmin={asAdmin} />}
       {section.id === 'api-keys' && <ApiKeysSection organization={organization} />}
+      {section.id === 'webhooks' && <WebhooksSection organization={organization} />}
       {section.id === 'settings' && (
         <SettingsSection
           key={organization.id}

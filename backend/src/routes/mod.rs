@@ -144,7 +144,9 @@ async fn handle_api_request(state: GetState, req: Request, next: Next) -> Respon
     let mut req = Request::from_parts(parts, body);
     let data = Arc::new(Mutex::new(serde_json::Value::Null));
     req.extensions_mut().insert(data.clone());
-    req.extensions_mut().insert(organization);
+    if let Some(organization) = organization {
+        req.extensions_mut().insert(organization);
+    }
 
     let start = Instant::now();
     let mut response = next.run(req).await;

@@ -63,8 +63,6 @@ export const types = [
 	'WATERDOGPE'
 ] as const
 
-export const bedrockTypes: readonly string[] = ['BEDROCK', 'POWERNUKKITX', 'POCKETMINE', 'NUKKIT', 'POWERNUKKIT', 'ENDSTONE', 'ALLAY', 'LUMI', 'BETTERALTAY', 'ALTAY', 'GEYSER', 'WATERDOGPE']
-
 export const channels = [
 	'RECOMMENDED',
 	'STABLE',
@@ -105,7 +103,8 @@ export const typesEnum = pgEnum('server_type', types),
 	artifactOsEnum = pgEnum('artifact_os', artifactOs),
 	artifactArchsEnum = pgEnum('artifact_arch', artifactArchs),
 	artifactLibcsEnum = pgEnum('artifact_libc', artifactLibcs),
-	methodEnum = pgEnum('method', ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'])
+	methodEnum = pgEnum('method', ['GET', 'POST', 'PUT', 'DELETE', 'PATCH']),
+	webhookTypesModeEnum = pgEnum('webhook_types_mode', ['ALLOWLIST', 'DENYLIST'])
 
 export type ServerType = typeof types[number]
 export type Format = typeof formats[number]
@@ -212,7 +211,8 @@ export const webhooks = pgTable('webhooks', {
 
 	label: varchar('label', { length: 255 }),
 	url: varchar('url', { length: 255 }).notNull(),
-	types: jsonb('types').$type<ServerType[]>().default(types.filter((type) => !bedrockTypes.includes(type))).notNull(),
+	types: jsonb('types').$type<ServerType[]>().default([]).notNull(),
+	typesMode: webhookTypesModeEnum('types_mode').default('DENYLIST').notNull(),
 	enabled: boolean('enabled').default(true).notNull(),
 	successful: integer('successful').default(0).notNull(),
 	failed: integer('failed').default(0).notNull()

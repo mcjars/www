@@ -2,7 +2,7 @@ import { RefreshCwIcon, SaveIcon, TrashIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import apiGetTypes from '~/api/types.ts';
+import apiGetSoftware from '~/api/software.ts';
 import apiDeleteUserOrganization from '~/api/user/organization/delete.ts';
 import apiPatchUserOrganization from '~/api/user/organization/patch.ts';
 import apiPostUserOrganizationUpdateBuildData from '~/api/user/organization/updateBuildData.ts';
@@ -35,10 +35,8 @@ export default function SettingsSection({
   const navigate = useNavigate();
   const { toast, toastError } = useToast();
 
-  const { data: rawTypes } = useQuery({ queryKey: ['types'], queryFn: () => apiGetTypes() });
-  const types = Object.values(rawTypes ?? {})
-    .flat()
-    .map((type) => type.identifier);
+  const { data: software } = useQuery({ queryKey: ['software'], queryFn: () => apiGetSoftware() });
+  const types = (software ?? []).map(({ id }) => id.toUpperCase());
 
   const [editData, setEditData] = useState({
     name: organization.name,

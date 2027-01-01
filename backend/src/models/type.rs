@@ -1396,7 +1396,7 @@ fn default_type_infos(env: &crate::env::Env) -> IndexMap<ServerSoftware, ServerT
                 homepage: "https://docs.allaymc.org".into(),
                 deprecated: false,
                 experimental: false,
-                description: "A Minecraft: Bedrock Edition server written in Java with a plugin API. Each build supports several game versions and is listed under the newest one.".into(),
+                description: "A Minecraft: Bedrock Edition server written in Java with a plugin API.".into(),
                 categories: vec![],
                 compatibility: vec![],
                 builds: 0,

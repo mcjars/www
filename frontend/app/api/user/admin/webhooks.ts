@@ -12,6 +12,7 @@ export type Webhook = {
   label: string | null;
   url: string;
   types: string[];
+  types_mode: 'allowlist' | 'denylist';
   enabled: boolean;
 
   successful: number;

@@ -65,12 +65,7 @@ pub fn router(state: &State) -> OpenApiRouter<State> {
         .fallback(any(|state: GetState, request: Request| async move {
             let started = Instant::now();
             let (parts, _) = request.into_parts();
-            let organization = parts
-                .extensions
-                .get::<Option<Organization>>()
-                .cloned()
-                .flatten();
-            let organization = organization.as_ref();
+            let organization = parts.extensions.get::<Organization>();
 
             let path = Path::new(parts.uri.path().strip_prefix('/').unwrap_or_default());
 

@@ -41,9 +41,7 @@ mod get {
     #[utoipa::path(get, path = "/", responses(
         (status = OK, body = inline(Response)),
     ))]
-    pub async fn route(state: GetState, mut organization: GetOrganization) -> ApiResponseResult {
-        let organization = organization.take().unwrap();
-
+    pub async fn route(state: GetState, organization: GetOrganization) -> ApiResponseResult {
         let stats = state
             .cache
             .cached(
@@ -103,9 +101,9 @@ mod get {
         ApiResponse::new_serialized(Response {
             success: true,
             infos: Infos {
-                icon: organization.icon,
-                name: organization.name,
-                types: organization.types,
+                types: organization.v3_types(),
+                icon: organization.0.icon,
+                name: organization.0.name,
             },
             stats,
         })

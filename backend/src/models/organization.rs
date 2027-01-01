@@ -1,4 +1,7 @@
-use super::{BaseModel, r#type::ServerType};
+use super::{
+    BaseModel,
+    r#type::{ServerSoftware, ServerType},
+};
 use crate::prelude::IteratorExtension;
 use rand::RngExt;
 use serde::{Deserialize, Serialize};
@@ -17,7 +20,9 @@ pub struct Organization {
 
     pub name: compact_str::CompactString,
     pub icon: compact_str::CompactString,
-    pub types: Vec<ServerType>,
+    #[serde(serialize_with = "crate::serialize::type_names")]
+    #[schema(value_type = Vec<String>)]
+    pub types: Vec<ServerSoftware>,
 
     #[serde(skip)]
     pub subuser_pending: bool,
@@ -85,8 +90,7 @@ impl BaseModel for Organization {
             icon: row.try_get(compact_str::format_compact!("{prefix}icon").as_str())?,
             types: serde_json::from_value(
                 row.try_get(compact_str::format_compact!("{prefix}types").as_str())?,
-            )
-            .unwrap(),
+            )?,
 
             subuser_pending: row.try_get("pending").unwrap_or(false),
             created: row
@@ -114,6 +118,14 @@ impl Organization {
         Ok(())
     }
 
+    #[inline]
+    pub fn v3_types(&self) -> Vec<ServerType> {
+        self.types
+            .iter()
+            .filter_map(|software| software.type_name().parse().ok())
+            .collect()
+    }
+
     pub async fn save(&self, database: &crate::database::Database) -> Result<(), anyhow::Error> {
         sqlx::query(
             r#"
@@ -134,7 +146,10 @@ impl Organization {
         .bind(self.public)
         .bind(&self.name)
         .bind(&self.icon)
-        .bind(serde_json::to_value(&self.types).unwrap())
+        .bind(crate::serialize::type_names(
+            &self.types,
+            serde_json::value::Serializer,
+        )?)
         .execute(database.write())
         .await?;
 
